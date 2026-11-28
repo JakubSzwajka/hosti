@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Shallow-clone pinned Next.js and Effect sources for agent reference.
-# Usage: pnpm vendor:agent-sources [-- --refresh]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

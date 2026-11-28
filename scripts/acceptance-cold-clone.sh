@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Clone committed HEAD and prove install, hooks, checks, tests, build, and Docker work.
-# Uncommitted changes are not tested. KEEP=1 retains the temporary clone.
 set -euo pipefail
 
 step="starting"
@@ -49,8 +47,6 @@ run_step "pnpm check" pnpm check
 run_step "pnpm test" pnpm test
 run_step "pnpm build" pnpm build
 run_step "Docker build" docker build -f apps/web/Dockerfile -t hosti:acceptance .
-# new-token.mjs needs better-sqlite3 and @hosti/catalog to resolve in the image.
-# --help only loads the imports; the second run mints a token in a throwaway /data.
 run_step "image smoke: new-token --help" docker run --rm hosti:acceptance node scripts/new-token.mjs --help
 run_step "image smoke: new-token mints a token" \
   docker run --rm -v "$smoke_volume:/data" hosti:acceptance node scripts/new-token.mjs --name acceptance

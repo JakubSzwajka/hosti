@@ -1,8 +1,3 @@
-/* The screens with no catalog behind them: the login gate, the 404, and the
-   two empty states. All four are one card on paper, so a stranger who lands
-   on any of them sees the same object. */
-
-/* a lone card -------------------------------------------------------- */
 .gate {
   max-width: 372px;
   margin: 14vh auto 0;
@@ -96,7 +91,6 @@
   text-align: center;
 }
 
-/* empty states -------------------------------------------------------- */
 .empty {
   background: var(--card);
   border: 1px solid var(--line);
@@ -136,7 +130,6 @@
   white-space: pre-wrap;
 }
 
-/* the first-run sequence: numbered because the order is the content ---- */
 .steps {
   list-style: none;
   counter-reset: step;

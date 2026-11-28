@@ -1,23 +1,4 @@
 #!/usr/bin/env bash
-# Plan or deploy the hosti landing stack. Run from omarchy only (for now): it
-# reaches hetzner-manager over ssh and Cloudflare through the Alchemy profile.
-#
-# Alchemy keeps local state in <cwd>/.alchemy/state. localState() takes no
-# path in beta.87, so ./.alchemy/state is a symlink to
-# ~/.local/share/alchemy/state (mode 0700), outside the repo. That root is
-# shared with other stacks; Alchemy files state under <stack>/<stage>/, so
-# stack names must differ.
-#
-#   ./deploy.sh plan   <vX.Y.Z> <host>
-#   ./deploy.sh deploy <vX.Y.Z> <host> [--yes]
-#   ./deploy.sh drift  <vX.Y.Z> <host> [--yes]
-#
-# <vX.Y.Z> is the release whose image ghcr.io/jakubszwajka/hosti:landing-<vX.Y.Z>
-# runs. <host> is hosti.kubaszwajka.com or hosti-next.kubaszwajka.com.
-# Extra args go to alchemy after `--stage prod`. Agents (pi on PATH, CI,
-# non-TTY) get no approval prompt, so they pass --yes, and only after a human
-# said yes to that exact deploy. --stage and --profile are refused: the stage is
-# always prod, and the profile comes from ALCHEMY_PROFILE.
 set -Eeuo pipefail
 cd "$(dirname "$0")"
 

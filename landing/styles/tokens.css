@@ -16,15 +16,13 @@
   --gap-lg: 34px;
   --radius: 10px;
   --t: 140ms;
-  /* one full lap of the rolling catalog glimpse on wide screens */
   --t-roll: 72s;
   --font-serif: Fraunces, Superclarendon, "Bookman Old Style", Georgia, serif;
   --font-sans: "Instrument Sans", ui-sans-serif, system-ui, "Helvetica Neue", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
 }
 
-/* The mini pages in the catalog glimpse are other people's bundles, so they
-   are deliberately off Hosti's palette. */
+/* Bundle previews use their own palettes because they represent other people's content. */
 .mini {
   --report-bg: #fff8ed;
   --report-ink: #1a2730;

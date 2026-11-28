@@ -1,11 +1,3 @@
-# A deployment example: one service, one named volume. The volume holds both
-# the bundles and the SQLite file, so a backup is `tar` over /data.
-#
-# Nothing is built here. `latest` is the newest release: "Create release" moves
-# it when it tags a version, and a merge to main does not. The service sets
-# `pull_policy: always`, so every `docker compose up` asks the registry for the
-# current `latest` instead of reusing whatever the local daemon already has
-# under that tag. Pin a version tag such as `:v0.1.0` to stay on one release.
 services:
   web:
     image: ghcr.io/jakubszwajka/hosti:latest
@@ -13,12 +5,7 @@ services:
     restart: unless-stopped
     environment:
       HOSTI_DATA_DIR: /data
-      # The origin Hosti prints in push responses. Behind Caddy, set the real
-      # hostname here.
       HOSTI_PUBLIC_URL: ${HOSTI_PUBLIC_URL:-http://localhost:3000}
-      # Both are required. The catalog refuses to serve admin pages without the
-      # owner password hash (make it with `pnpm --silent owner:hash`), and a
-      # share link cannot take a PIN without the secret.
       HOSTI_OWNER_PASSWORD_HASH: ${HOSTI_OWNER_PASSWORD_HASH:?set HOSTI_OWNER_PASSWORD_HASH in .env, make it with pnpm --silent owner:hash}
       HOSTI_SECRET: ${HOSTI_SECRET:?set HOSTI_SECRET in .env, generate with openssl rand -hex 32}
       HOSTI_MCP_URL: ${HOSTI_MCP_URL:-}
@@ -26,9 +13,7 @@ services:
       HOSTI_OWNER_CLERK_USER_ID: ${HOSTI_OWNER_CLERK_USER_ID:-}
       HOSTI_MCP_DELETE_CLIENT_IDS: ${HOSTI_MCP_DELETE_CLIENT_IDS:-}
       PORT: "3000"
-    # No host port is published. A reverse proxy on the same Docker network
-    # (Dokploy, Traefik, Caddy) targets service `web` on container port 3000,
-    # so the box never has to have port 3000 free.
+    # The reverse proxy reaches web on the Docker network, so no host port is needed.
     expose:
       - "3000"
     healthcheck:

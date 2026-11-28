@@ -1,5 +1,3 @@
-/* mini pages: hand-made stand-ins for the bundle a card runs.
-   Words carry class .w so a phone row can drop them and keep the shapes. */
 .mini {
   position: absolute;
   inset: 0;
@@ -34,7 +32,6 @@
   gap: 8px;
 }
 
-/* weekly report */
 .mini-report {
   display: grid;
   grid-template-rows: auto auto auto minmax(0, 1fr);
@@ -96,7 +93,6 @@
   height: 76%;
 }
 
-/* test coverage */
 .mini-coverage {
   display: grid;
   align-content: start;
@@ -150,7 +146,6 @@
   width: 80%;
 }
 
-/* slide deck */
 .mini-deck {
   display: flex;
   flex-direction: column;
@@ -179,7 +174,6 @@
   align-self: flex-end;
 }
 
-/* latency chart */
 .mini-latency {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
