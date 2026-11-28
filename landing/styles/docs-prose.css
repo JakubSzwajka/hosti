@@ -1,4 +1,3 @@
-/* docs prose: one readable column. Machine values are mono with ligatures off. */
 .prose {
   max-width: 68ch;
 }
@@ -78,7 +77,6 @@
   font-weight: 700;
 }
 
-/* machine values: paths, commands, env vars, slugs */
 .prose code,
 .prose pre {
   font-family: var(--font-mono);
@@ -114,7 +112,6 @@
   font-size: inherit;
 }
 
-/* a heading sits close to what it introduces */
 .prose h2 + p,
 .prose h3 + p,
 .prose h2 + pre,
@@ -122,7 +119,6 @@
   margin-top: 0;
 }
 
-/* a link that stands on its own line, sized as a target */
 .prose .link-row a {
   display: inline-flex;
   min-height: 44px;
@@ -134,7 +130,6 @@
   overflow-wrap: anywhere;
 }
 
-/* a term list: the name on its own line, then what it means */
 .prose dl {
   display: grid;
   gap: 0;
@@ -168,7 +163,6 @@
   margin-top: 6px;
 }
 
-/* one plain panel for a fact that needs to stand apart */
 .prose .note {
   padding: 14px 18px;
   border: 1px solid var(--line);
@@ -180,7 +174,6 @@
   margin-top: 0;
 }
 
-/* sharing state: words on a block, never a dot. Only link and pin take teal. */
 .state {
   display: inline-flex;
   min-height: 24px;

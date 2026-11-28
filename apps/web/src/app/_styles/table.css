@@ -1,4 +1,3 @@
-/* Total size, in the register line and repeated in the table foot. */
 .register-line .reg-right {
   display: flex;
   align-items: center;
@@ -13,9 +12,8 @@
   font-weight: 700;
 }
 
-/* Table view -------------------------------------------------------- */
 .dtable-scroll {
-  /* Containing block for the absolute .sr-only header text, so overflow clips it. */
+  /* Clip the absolute .sr-only header text inside this containing block. */
   position: relative;
   overflow-x: auto;
 }
@@ -117,7 +115,6 @@
 .dtable tfoot b {
   color: var(--ink);
 }
-/* The generative plate, small. A bundle with no revision gets a hatched one. */
 .mini {
   display: flex;
   align-items: flex-end;

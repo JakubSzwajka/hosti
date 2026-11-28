@@ -1,7 +1,3 @@
-/* more mini pages, shown only in the rolling catalog on wide screens.
-   Shared pieces such as .mini-head and .ln come from minis.css. */
-
-/* changelog */
 .mini-changelog {
   display: grid;
   align-content: start;
@@ -52,7 +48,6 @@
   width: 84%;
 }
 
-/* end-to-end test run */
 .mini-e2e {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -88,7 +83,6 @@
   background: var(--e2e-skip);
 }
 
-/* incident review */
 .mini-incident {
   display: grid;
   align-content: start;
@@ -144,7 +138,6 @@
   width: 76%;
 }
 
-/* bundle size treemap */
 .mini-treemap {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);

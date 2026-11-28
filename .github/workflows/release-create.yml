@@ -1,12 +1,5 @@
 name: Create release
 
-# The whole release in one file: build, tag, GitHub Release, deploy the app to Dokploy.
-# The landing image is built here but deployed from omarchy: alchemy/landing/deploy.sh.
-# Nothing runs on push. Running this workflow on main is the approval.
-# Copy this file to .github/workflows/release-create.yml and set the knobs in env: below.
-# The standard and the rules: docs/ci/README.md in the infra repo.
-# Roll back: gh workflow run "Create release" -f redeploy=vX.Y.Z
-# Roll back landing: alchemy/landing/deploy.sh deploy vX.Y.Z hosti.kubaszwajka.com
 on:
   workflow_dispatch:
     inputs:
@@ -35,8 +28,6 @@ concurrency:
 permissions:
   contents: read
 
-# Per-project knobs live here and in `runs-on`. hosti is public, so the release runs on free
-# GitHub-hosted ubuntu-24.04 instead of boat. Nothing else changes.
 env:
   # The name: of the PR/main CI workflow. A release needs a green run of it on the same commit.
   CI_WORKFLOW: CI # per-project: the name: of the PR/main CI workflow; "" turns the gate off
@@ -48,8 +39,6 @@ env:
   HEALTH_PATH: /api/health # per-project: must return JSON with a "commit" field
   # Extra build args, one KEY=value per line, e.g. VITE_API_URL=/api. Keep secrets out of here.
   EXTRA_BUILD_ARGS: "" # per-project
-  # hosti deviation (infra docs/ci/README.md, "Allowed deviations"): a second image, landing,
-  # built by the same release. An Alchemy stack on omarchy deploys it, not this workflow.
   LANDING_DOCKERFILE: landing/Dockerfile
   LANDING_CONTEXT: landing
   LANDING_HEALTH_PATH: /healthz
@@ -99,8 +88,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # Release only from green CI. The free plan has no required checks, so the release enforces it.
-      # A dry run reports the result and does not fail on it. deploy and redeploy never run this.
+      # The free plan has no required checks, so the release enforces green CI here.
       - name: CI gate
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -179,18 +167,13 @@ jobs:
             APP_COMMIT=${{ github.sha }}
             ${{ env.EXTRA_BUILD_ARGS }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          # Layer cache in the Actions cache service. The release writes it, ci.yml only reads it.
-          # Fallback if the runner does not serve the cache (no "importing cache manifest" hit in the log):
-          #   cache-from: type=registry,ref=<image>:buildcache
-          #   cache-to: type=registry,ref=<image>:buildcache,mode=max
           cache-from: type=gha,scope=release
           cache-to: type=gha,mode=max,scope=release
           tags: |
             ${{ steps.version.outputs.image }}:prod-sha-${{ steps.version.outputs.sha12 }}
             ${{ steps.version.outputs.image }}:${{ steps.version.outputs.version }}
             ${{ steps.version.outputs.image }}:latest
-      # Build both images before the tag: a failed landing build leaves no tag or release.
-      # Its own cache scope, so the two images do not overwrite each other's cache.
+      # Build before tagging so a landing build failure leaves no release.
       - if: ${{ !inputs.dry_run }}
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -278,8 +261,7 @@ jobs:
           }
           post application.update "$(jq -nc --arg id "$APP_ID" --arg img "$IMAGE" '{applicationId: $id, dockerImage: $img}')"
           post application.deploy "$(jq -nc --arg id "$APP_ID" --arg t "${VERSION} (prod-sha-${SHA12})" '{applicationId: $id, title: $t}')"
-      # The old container keeps answering 200 until the new one is healthy, so wait for the new commit.
-      # Compare 12 characters: a service that reports the full 40-character commit still matches.
+      # The old container still answers 200 during rollout, so health must match the new commit.
       - name: Wait for the new commit on health
         timeout-minutes: 12
         env:

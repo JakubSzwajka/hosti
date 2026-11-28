@@ -1,6 +1,3 @@
-/* Title search: the field in the control bar, the matched letters, and the
-   keyboard highlight on rows and cards. */
-
 mark {
   border-radius: 2px;
   background: var(--pop-wash);
@@ -48,7 +45,6 @@ mark {
   font-size: 14px;
   outline: none;
 }
-/* We draw our own clear button. */
 .find-input::-webkit-search-cancel-button,
 .find-input::-webkit-search-decoration {
   appearance: none;
@@ -97,7 +93,7 @@ mark {
   text-align: center;
   opacity: 0.55;
 }
-/* No keyboard to press it on. */
+/* Hide the keyboard hint on touch devices because they have no shortcut key. */
 @media (pointer: coarse) {
   .find-kbd {
     display: none;
@@ -113,7 +109,6 @@ mark {
   text-align: center;
 }
 
-/* Keyboard highlight. Scroll margins keep it clear of the sticky edges. */
 .dtable tbody tr,
 .grid .card {
   scroll-margin: 90px 0 140px;

@@ -1,10 +1,5 @@
-/* Getting an agent pushing: the onboarding panel on the empty catalog and on
-   /tokens, and the list of tokens under it. Everything the owner has to carry
-   somewhere else is mono with a copy button beside it. */
-
-/* The panel is wider than a plain empty state, because the agent prompt is
-   72 columns of mono and wrapping it would make it unreadable to copy. */
 .onboard-shell {
+  /* The copyable agent prompt needs room for 72 columns without wrapping. */
   max-width: 740px;
 }
 .onboard h2 {
@@ -21,15 +16,13 @@
   max-width: 56ch;
 }
 .onboard .empty-lead {
-  /* forms.css sets this, but `.onboard p` outranks it on specificity. */
+  /* Override forms.css because .onboard p has higher specificity. */
   margin-bottom: 22px;
 }
 .onboard .steps h3 {
   margin-top: 0;
 }
-/* The prompt is written to 72 columns and the owner copies it rather than
-   reads it, so a narrow screen scrolls it sideways instead of rewrapping
-   `HOSTI_TOKEN=` onto two lines. */
+/* Scroll the copyable prompt sideways so token assignments never wrap. */
 .onboard pre {
   white-space: pre;
 }
@@ -45,7 +38,6 @@
   margin: 0 0 8px;
 }
 
-/* the list ------------------------------------------------------------ */
 .tokens-page {
   margin-top: var(--gap);
   display: grid;
@@ -112,9 +104,6 @@
   margin-top: 14px;
 }
 
-/* The masthead's right slot now carries a link as well as the meta word. It
-   matches `log out` rather than taking teal: teal names a machine value or
-   the one next action, and a nav link is neither. */
 .mast-meta {
   display: inline-flex;
   align-items: center;
@@ -129,9 +118,6 @@
   color: var(--ink);
 }
 
-/* the approval page -------------------------------------------------- */
-/* The login card, a little wider: it carries the code to compare and the
-   scopes to grant, and the owner reads every line before pressing Approve. */
 .gate.connect {
   max-width: 460px;
 }

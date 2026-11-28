@@ -1,4 +1,3 @@
-# Agent hooks block --no-verify; see AGENTS.md.
 pre-commit:
   piped: true
   commands:

@@ -1,32 +1,24 @@
-/* The catalog's whole look. One file, no framework, no runtime. Tokens and
-   layout come from the chosen prototype: the quiet preview grid. */
-
 :root {
   --paper: #ecf2f3;
   --card: #f8fdff;
   --surface: #dee4e5;
   --ink: #2b3133;
-  /* 5.0:1 on paper, 5.5:1 on card. Most small type here is muted, so it has
-     to clear AA on both grounds rather than scrape past it on one. */
+  /* Muted text must clear AA contrast on paper and card. */
   --muted: #61686a;
   --line: #c9cfd0;
   --line-soft: #dde3e4;
   --pop: #06707e;
   --pop-wash: #e4f0f1;
   --danger: #8a2b14;
-  /* Text on a filled pop or danger button, and the page behind a live preview. */
   --white: #ffffff;
-  /* The dark button's hover: one step below ink. */
   --ink-hover: #1b2123;
-  /* Surfaces the browser draws for us. */
   --selection: #bfe0e3;
   --scroll-thumb: #b3bbbd;
   --scroll-thumb-hover: #98a2a4;
-  /* One rhythm for every gap on every screen. */
   --gap: 22px;
   --gap-lg: 34px;
   --radius: 10px;
-  /* One duration for every transition, so reduced motion is one override. */
+  /* One duration lets reduced motion disable every transition with one override. */
   --t: 140ms;
   --font-serif: Fraunces, Superclarendon, "Bookman Old Style", Georgia, serif;
   --font-sans: "Instrument Sans", ui-sans-serif, system-ui, "Helvetica Neue", sans-serif;
@@ -63,8 +55,6 @@ button {
   color: inherit;
 }
 
-/* The surfaces the browser draws for us. Left alone they belong to no design
-   system, and they are the cheapest tell that a page was assembled. */
 ::selection {
   background: var(--selection);
   color: var(--ink);
@@ -116,7 +106,6 @@ textarea {
   letter-spacing: 0.015em;
 }
 
-/* masthead ---------------------------------------------------------- */
 .mast {
   display: flex;
   align-items: center;
@@ -133,11 +122,7 @@ textarea {
   letter-spacing: -0.02em;
   margin: 0;
 }
-/* The mark beside the wordmark. Sized by eye against the wordmark's optical
-   weight, not against its cap height: the drawing is two 4px strokes on a 32
-   grid, so matching the cap height by number puts far more ink beside the
-   word than the word carries itself. 19px is where the two masses agree.
-   The 3px lift lands its centre on the lowercase middle rather than the cap. */
+/* The mark needs optical alignment with the wordmark, not numeric cap-height alignment. */
 .wordmark {
   display: inline-flex;
   align-items: center;
@@ -196,8 +181,6 @@ textarea {
   font-weight: 500;
 }
 
-/* One row under the masthead: which collection is showing, and the one
-   control that puts a bundle in by hand. */
 .bar {
   display: flex;
   flex-wrap: wrap;
@@ -209,8 +192,7 @@ textarea {
   margin: 0;
   flex: 1 1 auto;
 }
-/* Focusable, so the picker is reachable by keyboard, but never drawn: the
-   label beside it is what the owner sees and clicks. */
+/* Keep the picker keyboard-focusable while its visible label handles clicks. */
 .file-in {
   position: absolute;
   width: 1px;

@@ -1,5 +1,3 @@
-/* catalog glimpse: four cards as the owner's catalog shows them.
-   The window-bar path stays muted, so a private card carries no teal. */
 .sheet {
   min-width: 0;
   padding: var(--gap) 24px 26px;
@@ -21,7 +19,6 @@
   text-transform: uppercase;
 }
 
-/* the spoken summary of the glimpse stays in sentence case */
 .sheet-head .sr-only {
   letter-spacing: normal;
   text-transform: none;
@@ -33,9 +30,7 @@
   gap: 14px;
 }
 
-/* The extra cards and the repeated lists exist only for the rolling catalog
-   on wide screens (responsive.css). Everywhere else the glimpse stays four
-   still cards. */
+/* Hide rolling-track duplicates unless wide-screen animation needs them. */
 .catalog-grid .card-more,
 .catalog-copy {
   display: none;
@@ -96,7 +91,6 @@
   background: var(--surface);
 }
 
-/* the Deliberate Crop Rule: a preview fades out at its base */
 .thumb::after {
   content: "";
   position: absolute;
@@ -161,7 +155,6 @@
   white-space: nowrap;
 }
 
-/* the one shared card states its address; teal names that machine value */
 .card-share {
   display: grid;
   gap: 2px;
@@ -204,7 +197,6 @@
   white-space: nowrap;
 }
 
-/* sharing state: words on a block. Only link and pin take the accent. */
 .flag {
   display: inline-flex;
   min-height: 27px;
