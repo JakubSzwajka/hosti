@@ -13,9 +13,13 @@ export function staged(url: string) {
 }
 
 export function putStream(url: string, body: Readable, range?: string) {
+  return putBody(url, Readable.toWeb(body) as ReadableStream<Uint8Array>, range);
+}
+
+export function putBody(url: string, body: ReadableStream<Uint8Array>, range?: string) {
   const request = new Request(url, {
     method: "PUT",
-    body: Readable.toWeb(body) as ReadableStream<Uint8Array>,
+    body,
     duplex: "half",
     headers: range === undefined ? {} : { "Content-Range": range },
   } as RequestInit);

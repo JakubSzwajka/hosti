@@ -7,7 +7,7 @@ import { create, extract } from "tar";
 import { check, setupProof } from "./mcp-proof-runtime.mjs";
 
 const MiB = 1024 * 1024;
-const partBytes = 64 * MiB;
+const partBytes = 32 * MiB;
 const proof = await setupProof();
 const hashes = new Map();
 async function hash(source) {
@@ -60,17 +60,22 @@ try {
   const replay = await put(parts[0]);
   check(replay.status === 409 && JSON.parse(replay.body).received === partBytes, "restart offset");
   check((await put(parts[1], total + 1)).status === 409, "changed total refused");
-  const final = await put(parts[1]);
-  check(final.status === 201 && JSON.parse(final.body).revision === 1, "final revision");
+  const last = parts.at(-1);
+  check(last, "final part");
+  for (const part of parts.slice(1)) {
+    const response = await put(part);
+    check(response.status === (part === last ? 201 : 202), "part response");
+    if (part === last) check(JSON.parse(response.body).revision === 1, "final revision");
+  }
   const shown = await proof.call("get_bundle", { slug: "chunked-proof" });
   check(
     shown.bundle.sharing.mode === "private" && shown.revisions.length === 1,
     "one private revision",
   );
-  check((await put(parts[1])).status === 409, "final grant consumed");
+  check((await put(last)).status === 409, "final grant consumed");
   check(!(await fs.readdir(path.dirname(staging))).includes(`${id}.part`), "staging removed");
   console.log(
-    "PASS curl PUT: 64 MiB part 202; restart; offset/total conflicts 409; final 201; replay 409",
+    "PASS curl PUT: 32 MiB parts 202; restart; offset/total conflicts 409; final 201; replay 409",
   );
   console.log("PASS one private revision; mode-0600 staging removed after completion");
   const download = await proof.call("get_download_link", { slug: "chunked-proof" });
@@ -109,6 +114,30 @@ try {
   await proof.call("set_sharing", { slug: "chunked-proof", mode: "private" });
   console.log(
     "PASS temporary local link: all served hashes match; correct 206 bytes 100-199; restored private",
+  );
+  const recovery = await proof.call("push", { slug: "finalize-recovery" });
+  const recoveryId = new URL(recovery.url).pathname.split("/").pop();
+  const recordPath = path.join(proof.root, "data", "mcp-transfers", `${recoveryId}.json`);
+  await proof.stop();
+  const record = JSON.parse(await fs.readFile(recordPath, "utf8"));
+  await fs.copyFile(archive, recordPath.replace(/\.json$/, ".part"));
+  await fs.chmod(recordPath.replace(/\.json$/, ".part"), 0o600);
+  await fs.writeFile(recordPath, JSON.stringify({ ...record, totalBytes: total }));
+  await proof.start();
+  await proof.initialize();
+  const recovered = await proof.curl(recovery.url, "PUT", last.file, undefined, {
+    "Content-Range": `bytes ${last.start}-${last.end}/${total}`,
+  });
+  check(
+    recovered.status === 201 && JSON.parse(recovered.body).revision === 1,
+    "complete staging retry",
+  );
+  check(
+    !(await fs.readdir(path.dirname(recordPath))).includes(`${recoveryId}.part`),
+    "recovered staging removed",
+  );
+  console.log(
+    "PASS restart boundary: complete staging without .used finalizes once with a final-range retry",
   );
 } finally {
   await proof.cleanup();

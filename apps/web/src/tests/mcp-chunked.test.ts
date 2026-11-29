@@ -7,10 +7,18 @@ import { create } from "tar";
 import { describe, expect, it } from "vitest";
 import { call, dataDir, publish, upload } from "./mcp-fixture";
 import { makeTar, tarFixture } from "./test-fixtures";
-import { staged, putStream, part, digest, randomFile, previewFile } from "./mcp-chunk-fixture";
+import {
+  staged,
+  putStream,
+  putBody,
+  part,
+  digest,
+  randomFile,
+  previewFile,
+} from "./mcp-chunk-fixture";
 
 const MiB = 1024 * 1024;
-const partBytes = 64 * MiB;
+const partBytes = 32 * MiB;
 
 describe("MCP chunked uploads through the route", () => {
   it("pushes an incompressible archive over 100 MiB with bounded memory and serves exact bytes and ranges", async () => {
@@ -33,7 +41,8 @@ describe("MCP chunked uploads through the route", () => {
       maxCompressedBytes: 209715200,
       maxFileBytes: 52428800,
       maxFiles: 2000,
-      maxPartBytes: 67108864,
+      maxPartBytes: 33554432,
+      maxStagingBytes: 1073741824,
       maxUnpackedBytes: 536870912,
     });
     const baseline = process.memoryUsage();
@@ -165,14 +174,18 @@ describe("MCP chunked uploads through the route", () => {
     const reading = new Promise<void>((resolve) => {
       started = resolve;
     });
-    const first = putStream(
+    const first = putBody(
       grant.url,
-      Readable.from(
-        (async function* () {
-          started?.();
-          await waiting;
-          yield bytes.subarray(0, 10);
-        })(),
+      new ReadableStream<Uint8Array>(
+        {
+          async pull(controller) {
+            started?.();
+            await waiting;
+            controller.enqueue(bytes.subarray(0, 10));
+            controller.close();
+          },
+        },
+        { highWaterMark: 0 },
       ),
       `bytes 0-9/${bytes.length}`,
     );

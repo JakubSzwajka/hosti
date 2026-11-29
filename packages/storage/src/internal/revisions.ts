@@ -78,11 +78,10 @@ export const writeRevision = Effect.fnUntraced(function* (
     return stats;
   });
   return yield* operation.pipe(
-    Effect.tapError(() =>
-      fs.remove(dir, { recursive: true, force: true }).pipe(
-        Effect.mapError((cause) => storageError("storage_io", String(cause), 500)),
-        Effect.ignore,
-      ),
+    Effect.onExit((exit) =>
+      exit._tag === "Failure"
+        ? fs.remove(dir, { recursive: true, force: true }).pipe(Effect.orDie)
+        : Effect.void,
     ),
   );
 });

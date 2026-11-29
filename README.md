@@ -529,7 +529,7 @@ back means restoring a backup, not only running the older image.
   or addresses.
 - **Uploads are checked.** Tar.gz accepts 200 MiB compressed, 2000 files and 50 MiB per
   file, with a 512 MiB unpacked cap. Zip and browser uploads stay at 50 MiB.
-  MCP supports 64 MiB parts to stay below Cloudflare's 100 MB request limit.
+  MCP supports 32 MiB parts, a 1 GiB staging cap and a 2 GiB free-space admission margin.
   Absolute paths, paths that climb out, symlinks and device nodes are refused.
 
 [CONTEXT.md](./CONTEXT.md) lists the rules the code must keep. To report a
@@ -881,6 +881,9 @@ Tar unpacked bytes include headers, padding and ignored entries.
 Absolute paths, paths that climb out, symlinks and device nodes are refused.
 Cloudflare Free/Pro caps each request at 100 MB. The CLI sends one request;
 use [MCP chunked uploads](./docs/mcp.md#archive-transfers) for larger tar.gz archives.
+Parts are at most 32 MiB, with 1 GiB total staging and at least 2 GiB free disk space
+at admission. Traefik allows 60 seconds to receive a request; Hosti allows 120 seconds
+for receive and unpack, including cancellation cleanup. Use smaller parts on slow links.
 
 macOS `tar` packs extended attributes as `._name` sidecars. Hosti drops them,
 so a single-file push from a mac shell still has exactly one root HTML file.

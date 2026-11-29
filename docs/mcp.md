@@ -106,10 +106,12 @@ Cloudflare Free/Pro rejects a single request body over 100 MB, including CLI req
 | Limit | Bytes |
 | --- | ---: |
 | Compressed tar.gz | 209715200 (200 MiB) |
-| Each part | 67108864 (64 MiB) |
+| Each part | 33554432 (32 MiB) |
 | Each file | 52428800 (50 MiB) |
 | Total unpacked | 536870912 (512 MiB) |
 | Files | 2000 |
+| All staged parts, including in-flight reservations | 1073741824 (1 GiB) |
+| Free disk space to retain at part admission | 2147483648 (2 GiB) |
 | Zip or browser archive | 52428800 (50 MiB) |
 
 Split in a fresh directory. Set UPLOAD_URL to the push tool's returned URL:
@@ -117,7 +119,7 @@ Split in a fresh directory. Set UPLOAD_URL to the push tool's returned URL:
 ```bash
 total=$(wc -c < bundle.tar.gz)
 parts=$(mktemp -d)
-split -b 67108864 bundle.tar.gz "$parts/part-"
+split -b 33554432 bundle.tar.gz "$parts/part-"
 start=0
 for part in "$parts"/part-*; do
   size=$(wc -c < "$part")
@@ -133,7 +135,21 @@ Intermediate parts return 202 with `{received,total}`. Final success returns the
 An out-of-order part or changed total returns 409 with the stored `received` offset and `total`.
 Resume at that offset, keeping the same total. Concurrent PUTs return 409; retry after the active request ends.
 Short, long or interrupted parts roll back to their starting offset.
-Each request has a 120-second body timeout; the ten-minute grant expiry does not extend between parts.
+If a crash leaves complete staging without a used marker, retry a final range ending at total minus one.
+That request finalizes the staged bytes without appending the repeated body.
+
+The deployed proxy deadlines are Traefik readTimeout 60 seconds for the whole request, including its body,
+and Cloudflare proxy_read_timeout 125 seconds for the origin response.
+Hosti gives the full receive and unpack operation 120 seconds, then interrupts it and awaits cleanup before releasing its writer permit.
+The ten-minute grant expiry does not extend between parts.
+At about 4.5 Mbps, 32 MiB takes almost 60 seconds. Use smaller parts on slower or unstable links.
+
+After a timeout, retry the last range. If it was committed, 409 returns the saved received offset and total.
+Seek to that byte offset in the original archive and send the next part, up to 33554432 bytes, with the unchanged total.
+Do not assume the offset is part-aligned after a process crash.
+If the failed body was rolled back, the same range is accepted normally.
+A busy 409 has error upload_busy instead of an offset; wait for the active request to finish, then retry.
+A final unpack timeout consumes the grant. Check get_bundle for a completed revision; otherwise request a new grant.
 
 Parts append to a mode-0600 `<id>.part` file on the data volume, not memory.
 The final request streams that file through the existing archive validation.
@@ -141,12 +157,20 @@ The final unpack attempt reserves the persistent single-use marker before creati
 It consumes the grant even on failure. A single-PUT attempt also consumes its grant.
 Staging files disappear after final success or failure. Issuing a new grant sweeps expired staging files.
 An abandoned upload can occupy up to 200 MiB until that sweep.
+The sweep removes staging before metadata and reconciles orphan .part files with no metadata.
+Admission sums .part sizes from disk and reserves incoming bytes under one process-wide gate.
+This enforces the 1 GiB aggregate cap across grants and survives restarts without an in-memory byte counter.
+A part that would exceed the cap, leave less than 2 GiB free according to statfs, or cannot obtain free-space information returns a clear 507 before reading its body.
+In-flight reservations are conservative: bytes already written may also count until that request closes.
+This is an admission guard, not a filesystem quota for revision extraction or other processes.
 Only the leased writer accepts parts. Its per-grant lock prevents interleaved writes.
 Restart replay cannot create another revision.
 
 Zip and browser uploads stay bounded at 50 MiB because they buffer bytes.
 Use MCP with tar.gz for larger archives. The CLI still uses a single request.
-The unpacked cap also counts tar headers, padding and ignored entries, so those cannot bypass it.
+The unpacked cap also counts tar headers, padding and ignored entries, including __MACOSX files.
+Nested gzip is rejected before the tar parser, and parser-side zstd/brotli decoding is disabled.
+Bytes after tar EOF are drained without being retained by the parser, but still count toward the cap.
 An invalid archive never becomes current. PUT cannot change the grant's metadata or attribution.
 
 Downloads are reusable until expiry. Current is fixed when the grant is issued.

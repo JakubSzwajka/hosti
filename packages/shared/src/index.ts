@@ -12,14 +12,18 @@ export type PushLimits = {
   maxFileBytes: number;
   maxPartBytes: number;
   maxUnpackedBytes: number;
+  maxStagingBytes: number;
+  minFreeDiskBytes: number;
 };
 
 export const PUSH_LIMITS: PushLimits = {
   maxCompressedBytes: 200 * 1024 * 1024,
   maxFiles: 2000,
   maxFileBytes: 50 * 1024 * 1024,
-  maxPartBytes: 64 * 1024 * 1024,
+  maxPartBytes: 32 * 1024 * 1024,
   maxUnpackedBytes: 512 * 1024 * 1024,
+  maxStagingBytes: 1024 * 1024 * 1024,
+  minFreeDiskBytes: 2 * 1024 * 1024 * 1024,
 };
 
 export const MAX_BUFFERED_ARCHIVE_BYTES = 50 * 1024 * 1024;

@@ -21,9 +21,16 @@ export const unpackTarball = Effect.fnUntraced(function* (
 
   const compressed = limitCompressedBytes(source, sink.maxCompressedBytes);
   let unpacked = 0;
+  const prefix: number[] = [];
   const decoded = codec.gunzip(compressed).pipe(
     Stream.mapEffect((chunk) => {
       unpacked += chunk.length;
+      for (let i = 0; i < chunk.length && prefix.length < 2; i++) prefix.push(chunk[i] ?? 0);
+      if (prefix[0] === 0x1f && prefix[1] === 0x8b) {
+        return Effect.fail(
+          storageError("nested_compression", "Nested gzip archives are not supported", 400),
+        );
+      }
       return unpacked > (overrides.maxUnpackedBytes ?? PUSH_LIMITS.maxUnpackedBytes)
         ? Effect.fail(
             storageError("unpacked_too_large", "Archive exceeds unpacked byte limit", 413),

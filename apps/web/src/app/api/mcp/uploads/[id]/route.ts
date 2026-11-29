@@ -22,7 +22,6 @@ type Context = { params: Promise<{ id: string }> };
 
 async function put(request: Request, context: Context): Promise<Response> {
   let source: Readable | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const { id } = await context.params;
     if (!verifyTransferRequest(request, "upload", id))
@@ -30,26 +29,26 @@ async function put(request: Request, context: Context): Promise<Response> {
     const grant = await runAppUseCase(readMcpTransfer(dataDir(), id, "upload"));
     if (!admittedTransfer(grant.input.subject) || grant.input.kind !== "upload")
       throw new PushError("forbidden", "Transfer unavailable", 403);
-    if (!request.body) throw new PushError("empty_body", "Archive required", 400);
     const range = contentRange(request.headers.get("content-range"));
     const length = request.headers.get("content-length");
-    if (length && (!/^\d+$/.test(length) || Number(length) > grant.input.maxBytes)) {
+    if (range && !request.body) throw new PushError("empty_body", "Archive required", 400);
+    if (range && length && (!/^\d+$/.test(length) || Number(length) > grant.input.maxBytes)) {
       throw new PushError("too_large", "Archive exceeds compressed byte limit", 413);
     }
     if (range && length && Number(length) > PUSH_LIMITS.maxPartBytes) {
-      throw new PushError("part_too_large", "Part exceeds 64 MiB", 413);
+      throw new PushError("part_too_large", "Part exceeds 32 MiB", 413);
     }
-    source = Readable.from(request.body as unknown as NodeWebReadableStream<Uint8Array>, {
+    source = Readable.from((request.body ?? []) as unknown as NodeWebReadableStream<Uint8Array>, {
       objectMode: false,
     });
-    const activeSource = source;
-    timer = setTimeout(() => activeSource.destroy(new Error("Upload timed out")), 120_000);
     const result = await runAppUseCase(
       receiveMcpUpload({
         dataDir: dataDir(),
         id,
         source: archiveSource(source, "bad_tarball", "Cannot read archive"),
         range,
+        bodyPresent: request.body !== null,
+        contentLength: length,
         bundlesRoot: bundlesDir(),
         baseUrl: publicBaseUrl(request),
         keep: keepRevisions(),
@@ -65,7 +64,6 @@ async function put(request: Request, context: Context): Promise<Response> {
   } catch (error) {
     return transferFailure(error);
   } finally {
-    if (timer) clearTimeout(timer);
     source?.destroy();
   }
 }

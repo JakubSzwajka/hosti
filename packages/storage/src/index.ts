@@ -1,4 +1,5 @@
 export { ArchiveCodec } from "./archive-codec";
+export { StagingSpace } from "./staging-space";
 export { Storage } from "./storage";
 export { RevisionIdentity, directoryIdentity } from "./revision-identity";
 export {

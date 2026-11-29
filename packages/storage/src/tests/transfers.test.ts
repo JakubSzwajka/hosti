@@ -6,13 +6,21 @@ import { Crypto, Effect, FileSystem, Layer, Path, Exit } from "effect";
 import { TestClock } from "effect/testing";
 import {
   Transfers,
+  StagingSpace,
   TRANSFER_TTL_MS,
   MAX_TRANSFERS,
   type Transfer,
   type TransferInput,
 } from "../index";
 
-const platform = Layer.mergeAll(NodeCrypto.layer, NodeFileSystem.layer, NodePath.layer);
+const platform = Layer.mergeAll(
+  NodeCrypto.layer,
+  NodeFileSystem.layer,
+  NodePath.layer,
+  Layer.succeed(StagingSpace, {
+    availableBytes: () => Effect.succeed(20n * 1024n ** 3n),
+  }),
+);
 const upload: TransferInput = {
   kind: "upload",
   subject: "user_test",
