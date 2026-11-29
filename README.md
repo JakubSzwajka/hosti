@@ -430,9 +430,11 @@ a body. Generated revision archives remain full downloads.
 
 Use `pnpm dev` or `pnpm --filter @hosti/web start` outside Docker. These commands
 load the file-framing adapter, which preserves Content-Length through Next.js
-and prevents compression from changing file byte offsets. Custom Node startup
-must import `apps/web/scripts/bundle-file-preload.mjs`. The Docker entry point
-already loads it. Catalog and API compression stay unchanged.
+and keeps bundle file responses uncompressed. Custom Node startup must import
+`apps/web/scripts/bundle-file-preload.mjs`. The adapter covers `node:http`
+servers created with a request listener. It does not cover `node:https`; terminate
+TLS at a reverse proxy such as Traefik and use plain HTTP to Hosti. Catalog and
+API compression stay unchanged.
 
 ### Dokploy or another PaaS
 

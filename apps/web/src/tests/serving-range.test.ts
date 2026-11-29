@@ -133,18 +133,21 @@ describe.each(["link", "pin", "owner", "grant"])("%s byte-range serving", (mode)
       },
     );
 
-    it.each([undefined, "bytes=0-9", "bytes=999999-"])(
-      "answers HEAD with GET headers and no body for %s",
-      async (range) => {
-        const headers = range ? { Range: range } : {};
-        const get = await ask(mode, file, headers);
-        await get.arrayBuffer();
+    it("answers HEAD with the full GET headers and no body, regardless of range headers", async () => {
+      const get = await ask(mode, file);
+      await get.arrayBuffer();
+      for (const headers of [
+        {},
+        { Range: "bytes=0-9" },
+        { Range: "bytes=999999-" },
+        { Range: "bytes=999999-", "If-Range": '"different"' },
+      ]) {
         const head = await ask(mode, file, headers, "HEAD");
-        expect(head.status).toBe(get.status);
+        expect(head.status).toBe(200);
         expect([...head.headers]).toEqual([...get.headers]);
         expect(head.body).toBeNull();
-      },
-    );
+      }
+    });
 
     it.each(["etag", "last-modified"])("honors matching If-Range %s", async (validator) => {
       const initial = await ask(mode, file, {}, "HEAD");

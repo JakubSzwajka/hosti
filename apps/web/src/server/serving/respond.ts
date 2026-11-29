@@ -100,18 +100,20 @@ export async function fileResponse(
   let window: { start: number; end: number } | undefined;
   if (status === 200) {
     headers.set("Accept-Ranges", "bytes");
-    const range = matchesIfRange(request.headers.get("if-range"), etag, stat.mtime.toUTCString())
-      ? parseByteRange(request.headers.get("range"), stat.size)
-      : { kind: "ignore" as const };
-    if (range.kind === "unsatisfiable") {
-      headers.set("Content-Range", `bytes */${stat.size}`);
-      setFileLength(headers, 0);
-      return new Response(null, { status: 416, headers });
-    }
-    if (range.kind === "range") {
-      window = { start: range.start, end: range.end };
-      status = 206;
-      headers.set("Content-Range", `bytes ${range.start}-${range.end}/${stat.size}`);
+    if (request.method === "GET") {
+      const range = matchesIfRange(request.headers.get("if-range"), etag, stat.mtime.toUTCString())
+        ? parseByteRange(request.headers.get("range"), stat.size)
+        : { kind: "ignore" as const };
+      if (range.kind === "unsatisfiable") {
+        headers.set("Content-Range", `bytes */${stat.size}`);
+        setFileLength(headers, 0);
+        return new Response(null, { status: 416, headers });
+      }
+      if (range.kind === "range") {
+        window = { start: range.start, end: range.end };
+        status = 206;
+        headers.set("Content-Range", `bytes ${range.start}-${range.end}/${stat.size}`);
+      }
     }
   }
   setFileLength(headers, window ? window.end - window.start + 1 : stat.size);

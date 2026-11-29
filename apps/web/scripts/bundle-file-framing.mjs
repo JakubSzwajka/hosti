@@ -6,10 +6,10 @@ export function installBundleFileFraming(http) {
   Reflect.set(globalThis, INSTALLED, true);
   const createServer = http.createServer;
   http.createServer = function createBundleFileServer(...args) {
-    const index = args.findIndex((argument) => typeof argument === "function");
-    if (index === -1) throw new Error("Bundle file framing needs a request listener");
-    const listener = args[index];
-    args[index] = function bundleFileListener(request, response) {
+    const listenerIndex = args.findIndex((argument) => typeof argument === "function");
+    if (listenerIndex === -1) return createServer.apply(this, args);
+    const server = createServer.apply(this, args);
+    server.prependListener("request", (request, response) => {
       const setHeader = response.setHeader;
       response.setHeader = function setBundleFileHeader(name, value) {
         if (name.toLowerCase() !== FILE_LENGTH_HEADER) {
@@ -22,8 +22,7 @@ export function installBundleFileFraming(http) {
         request.headers["accept-encoding"] = "identity";
         return setHeader.call(this, "Content-Length", length);
       };
-      return listener.call(this, request, response);
-    };
-    return createServer.apply(this, args);
+    });
+    return server;
   };
 }
