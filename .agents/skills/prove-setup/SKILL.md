@@ -113,6 +113,13 @@ Curl reads grant URLs from stdin rather than command arguments.
 The runner stops its own server and issuer and removes its temporary directory in `finally`.
 Do not retain raw request logs, keys, pins, signatures or credentials.
 
+For chunked-upload proof, use the same built app with `node apps/web/scripts/mcp-chunked-proof.mjs`.
+It generates three random 36 MiB files, sends two curl PUTs, restarts between parts,
+checks offset and total conflicts, then verifies hashes and a 206 range.
+The bundle starts private. A temporary local link tests serving, then returns to private.
+It checks staging permissions, cleanup and final replay. It uses the same isolated setup
+and retains only safe PASS lines. No Cloudflare ingress or production access is involved.
+
 Run the security tests for expiry, key rotation, unsafe archives, limits and revision reuse:
 
 ```bash

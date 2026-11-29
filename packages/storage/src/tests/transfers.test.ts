@@ -113,7 +113,7 @@ it.layer(Transfers.layer.pipe(Layer.provideMerge(platform)))("persistent transfe
       for (const input of [
         { ...upload, slug: "../test" },
         { ...upload, title: "x".repeat(201) },
-        { ...upload, maxBytes: 50 * 1024 * 1024 + 1 },
+        { ...upload, maxBytes: 200 * 1024 * 1024 + 1 },
         { ...upload, collection: "-" },
       ]) {
         expect((yield* transfers.issue(root, input).pipe(Effect.flip)).status).toBe(400);

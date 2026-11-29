@@ -57,6 +57,13 @@ export function makeRevisionSink(
             if (total > limits.maxFileBytes) {
               return yield* tooLarge(relative, limits.maxFileBytes);
             }
+            if (stats.byteSize + total > limits.maxUnpackedBytes) {
+              return yield* storageError(
+                "unpacked_too_large",
+                "Archive exceeds unpacked byte limit",
+                413,
+              );
+            }
             return chunk;
           }),
         ),
@@ -94,5 +101,5 @@ export function makeRevisionSink(
 }
 
 function tooLarge(relative: string, maxFileBytes: number): StorageError {
-  return storageError("file_too_large", `${relative} is larger than ${maxFileBytes} bytes`);
+  return storageError("file_too_large", `${relative} is larger than ${maxFileBytes} bytes`, 413);
 }

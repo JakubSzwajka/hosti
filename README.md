@@ -527,9 +527,10 @@ back means restoring a backup, not only running the older image.
   guesses. Rotating a link cuts off everyone who holds the old address.
 - **No visitor records.** Hosti keeps no counters, hit table, last-opened stamp
   or addresses.
-- **Uploads are checked.** Limits are 50 MB compressed, 2000 files and 20 MB per
-  file. Absolute paths, paths that climb out, symlinks and device nodes are
-  refused.
+- **Uploads are checked.** Tar.gz accepts 200 MiB compressed, 2000 files and 50 MiB per
+  file, with a 512 MiB unpacked cap. Zip and browser uploads stay at 50 MiB.
+  MCP supports 64 MiB parts to stay below Cloudflare's 100 MB request limit.
+  Absolute paths, paths that climb out, symlinks and device nodes are refused.
 
 [CONTEXT.md](./CONTEXT.md) lists the rules the code must keep. To report a
 vulnerability, follow [SECURITY.md](https://github.com/JakubSzwajka/hosti/blob/main/SECURITY.md).
@@ -874,10 +875,12 @@ the root of the pushed tree; a tree with exactly one root `.html` file and no
 `index.html` has that file stored as `index.html`, which is how a single-file
 bundle arrives.
 
-Limits, checked while unpacking: 50 MB compressed body, 2000 files, 20 MB per
-file. Absolute paths, paths that climb out, symlinks and device nodes are
-refused. One sink enforces all of it, so a zip dropped on the catalog and a
-tarball pushed by the CLI are held to the same rules by the same code.
+Limits, checked while streaming: 200 MiB compressed tar.gz, 2000 files, 50 MiB per
+file and 512 MiB unpacked. Zip and browser archives stay at 50 MiB.
+Tar unpacked bytes include headers, padding and ignored entries.
+Absolute paths, paths that climb out, symlinks and device nodes are refused.
+Cloudflare Free/Pro caps each request at 100 MB. The CLI sends one request;
+use [MCP chunked uploads](./docs/mcp.md#archive-transfers) for larger tar.gz archives.
 
 macOS `tar` packs extended attributes as `._name` sidecars. Hosti drops them,
 so a single-file push from a mac shell still has exactly one root HTML file.

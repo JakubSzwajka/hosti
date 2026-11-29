@@ -249,10 +249,10 @@ describe("refused pushes", () => {
       "huge",
       makeTar([
         { name: "index.html", content: "<h1>hi</h1>" },
-        { name: "big.bin", content: "x", declaredSize: 21 * 1024 * 1024 },
+        { name: "big.bin", content: "x", declaredSize: 50 * 1024 * 1024 + 1 },
       ]),
     );
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(413);
     expect(await response.json()).toMatchObject({ error: "file_too_large" });
     expect(await exists(path.join(dataDir, "bundles/huge/r1"))).toBe(false);
   });

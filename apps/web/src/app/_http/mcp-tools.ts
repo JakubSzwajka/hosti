@@ -45,7 +45,7 @@ const toolkit = Toolkit.make(
     .annotate(Tool.Destructive, false),
   Tool.make("push", {
     description:
-      "Reserve an upload. Send archive bytes with curl PUT to the returned URL, never in MCP. A push preserves sharing.",
+      'Reserve a ten-minute tar.gz upload, up to 200 MiB compressed, 512 MiB unpacked, 2000 files, 50 MiB per file. Small archives: curl -X PUT --data-binary @bundle.tar.gz URL. For Cloudflare, split into <=64 MiB parts and send sequential PUTs to the same URL: curl -X PUT -H "Content-Range: bytes S-E/T" --data-binary @part URL. Offsets are inclusive; T is the full archive size. 202 returns {received,total}; 409 returns the received offset for ordering conflicts; resume there. Final success returns 201. The final unpack attempt consumes the grant, including failure. Never send bytes in MCP. A push preserves sharing.',
     parameters: Schema.Struct({
       slug,
       title: Schema.optional(metadata),

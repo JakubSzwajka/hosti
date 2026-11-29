@@ -167,7 +167,7 @@ describe("MCP tools and binary transfers", () => {
     expect(
       (
         await upload(grant.url, Buffer.from("x"), {
-          "Content-Length": String(50 * 1024 * 1024 + 1),
+          "Content-Length": String(200 * 1024 * 1024 + 1),
         })
       ).status,
     ).toBe(413);
@@ -177,12 +177,14 @@ describe("MCP tools and binary transfers", () => {
   it("enforces streamed compressed size, file size and file count limits", async () => {
     const fixture = await tarFixture("single-file");
     const compressed = await call("push", { slug: "mcp-compressed" });
-    const overLimit = Buffer.concat([fixture, Buffer.alloc(50 * 1024 * 1024)]);
+    const overLimit = Buffer.concat([fixture, Buffer.alloc(200 * 1024 * 1024)]);
     expect((await upload(compressed.url, overLimit)).status).toBe(413);
     const fileGrant = await call("push", { slug: "mcp-large-file" });
-    const largeFile = makeTar([{ name: "index.html", content: "x".repeat(20 * 1024 * 1024 + 1) }]);
+    const largeFile = makeTar([
+      { name: "index.html", content: "x", declaredSize: 50 * 1024 * 1024 + 1 },
+    ]);
     const refusedFile = await upload(fileGrant.url, largeFile);
-    expect(refusedFile.status).toBe(400);
+    expect(refusedFile.status).toBe(413);
     expect((await refusedFile.json()).error).toBe("file_too_large");
     const countGrant = await call("push", { slug: "mcp-many-files" });
     const files = makeTar(

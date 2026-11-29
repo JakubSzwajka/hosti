@@ -8,7 +8,7 @@ export {
   UploadTransfer,
   DownloadTransfer,
 } from "./transfers";
-export type { Transfer, TransferInput } from "./transfers";
+export type { Transfer, TransferInput, UploadRange } from "./transfers";
 export { StorageError } from "./storage-error";
 export type {
   ArchiveEntry,

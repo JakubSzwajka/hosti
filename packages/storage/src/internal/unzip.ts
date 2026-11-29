@@ -1,3 +1,4 @@
+import { MAX_BUFFERED_ARCHIVE_BYTES } from "@hosti/shared";
 import { Effect, type FileSystem, type Path, Stream } from "effect";
 import type { ArchiveCodec } from "../archive-codec";
 import { storageError, type StorageError } from "../storage-error";
@@ -53,7 +54,20 @@ export const unpackZip = Effect.fnUntraced(function* (
   overrides: Partial<UnpackLimits> = {},
 ): Effect.fn.Return<UnpackStats, StorageError> {
   const sink = makeRevisionSink(fs, path, destDir, overrides);
-  const archive = yield* collectLimited(source, sink.maxCompressedBytes);
+  const archive = yield* collectLimited(
+    source,
+    Math.min(sink.maxCompressedBytes, MAX_BUFFERED_ARCHIVE_BYTES),
+  ).pipe(
+    Effect.mapError((error) =>
+      error.status === 413
+        ? storageError(
+            "push_too_large",
+            "Zip archives are limited to 50 MiB; use tar.gz for bigger archives",
+            413,
+          )
+        : error,
+    ),
+  );
   yield* fs
     .makeDirectory(destDir, { recursive: true })
     .pipe(Effect.mapError((cause) => storageError("storage_io", String(cause), 500)));

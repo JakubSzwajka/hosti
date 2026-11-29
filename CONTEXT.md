@@ -75,9 +75,10 @@ explicitly granted delete scope. Its declared name gives revision attribution,
 not a verified bot identity.
 
 **Transfer grant**:
-A ten-minute capability URL for one single-use MCP archive upload or one exact
-revision download. A failed upload consumes its grant; a download remains
-usable until expiry or removal of that exact revision.
+A ten-minute capability URL for one MCP archive upload or one exact revision
+download. An upload may arrive as ordered parts. Its final unpack attempt is
+single-use, including failure; a single-PUT attempt also consumes its grant.
+A download remains usable until expiry or removal of that exact revision.
 
 **Agent connection**:
 A short-lived request from an agent to receive a push token. It waits for the

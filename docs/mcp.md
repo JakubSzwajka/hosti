@@ -99,12 +99,54 @@ Each process serializes its own allocations and refuses issuance at 256 grants.
 The allocation lock is not shared between processes.
 With N overlapping processes, simultaneous allocation can exceed 256 by up to N-1 grants.
 
-An upload atomically reserves its persistent single-use marker before reading the archive.
-Concurrent replay and restart replay cannot create another revision.
-A failed or interrupted upload consumes its grant. Request a new grant to retry.
-Upload processing times out after 120 seconds. Limits match the API:
-50 MiB compressed, 2,000 files and 20 MiB per file.
-Archive bytes stream through the existing validation and storage.
+Small tar.gz archives still use one PUT without Content-Range.
+For larger archives, send sequential PUTs to the same capability URL.
+Cloudflare Free/Pro rejects a single request body over 100 MB, including CLI requests.
+
+| Limit | Bytes |
+| --- | ---: |
+| Compressed tar.gz | 209715200 (200 MiB) |
+| Each part | 67108864 (64 MiB) |
+| Each file | 52428800 (50 MiB) |
+| Total unpacked | 536870912 (512 MiB) |
+| Files | 2000 |
+| Zip or browser archive | 52428800 (50 MiB) |
+
+Split in a fresh directory. Set UPLOAD_URL to the push tool's returned URL:
+
+```bash
+total=$(wc -c < bundle.tar.gz)
+parts=$(mktemp -d)
+split -b 67108864 bundle.tar.gz "$parts/part-"
+start=0
+for part in "$parts"/part-*; do
+  size=$(wc -c < "$part")
+  end=$((start + size - 1))
+  curl --fail-with-body -X PUT "$UPLOAD_URL" \
+    -H "Content-Range: bytes $start-$end/$total" --data-binary @"$part" || break
+  start=$((end + 1))
+done
+```
+
+Offsets are inclusive. Each body must match its range length.
+Intermediate parts return 202 with `{received,total}`. Final success returns the normal 201 result.
+An out-of-order part or changed total returns 409 with the stored `received` offset and `total`.
+Resume at that offset, keeping the same total. Concurrent PUTs return 409; retry after the active request ends.
+Short, long or interrupted parts roll back to their starting offset.
+Each request has a 120-second body timeout; the ten-minute grant expiry does not extend between parts.
+
+Parts append to a mode-0600 `<id>.part` file on the data volume, not memory.
+The final request streams that file through the existing archive validation.
+The final unpack attempt reserves the persistent single-use marker before creating a revision.
+It consumes the grant even on failure. A single-PUT attempt also consumes its grant.
+Staging files disappear after final success or failure. Issuing a new grant sweeps expired staging files.
+An abandoned upload can occupy up to 200 MiB until that sweep.
+Only the leased writer accepts parts. Its per-grant lock prevents interleaved writes.
+Restart replay cannot create another revision.
+
+Zip and browser uploads stay bounded at 50 MiB because they buffer bytes.
+Use MCP with tar.gz for larger archives. The CLI still uses a single request.
+The unpacked cap also counts tar headers, padding and ignored entries, so those cannot bypass it.
 An invalid archive never becomes current. PUT cannot change the grant's metadata or attribution.
 
 Downloads are reusable until expiry. Current is fixed when the grant is issued.

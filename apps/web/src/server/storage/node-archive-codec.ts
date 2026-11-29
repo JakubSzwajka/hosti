@@ -36,6 +36,7 @@ function readTarEntries(readable: Readable): AsyncGenerator<ArchiveEntry> {
   return (async function* () {
     const parser = new Parser();
     const pending: ReadEntry[] = [];
+    let active: ReadEntry | undefined;
     let ended = false;
     let failure: unknown;
     let resume: (() => void) | undefined;
@@ -50,6 +51,7 @@ function readTarEntries(readable: Readable): AsyncGenerator<ArchiveEntry> {
       wake();
     });
     parser.on("error", (cause: unknown) => {
+      active?.end();
       failure = cause;
       ended = true;
       wake();
@@ -70,7 +72,9 @@ function readTarEntries(readable: Readable): AsyncGenerator<ArchiveEntry> {
       while (true) {
         const entry = pending.shift();
         if (entry !== undefined) {
+          active = entry;
           yield archiveEntry(entry);
+          active = undefined;
           continue;
         }
         if (failure !== undefined) throw failure;
@@ -80,6 +84,8 @@ function readTarEntries(readable: Readable): AsyncGenerator<ArchiveEntry> {
         });
       }
     } finally {
+      active?.destroy();
+      for (const entry of pending) entry.destroy();
       readable.unpipe(parser);
       if (!readable.destroyed) readable.destroy();
     }

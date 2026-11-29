@@ -1,3 +1,4 @@
+import { PUSH_LIMITS } from "@hosti/shared";
 import { Effect, type FileSystem, type Path, Stream } from "effect";
 import type { ArchiveCodec } from "../archive-codec";
 import { storageError, type StorageError } from "../storage-error";
@@ -19,7 +20,18 @@ export const unpackTarball = Effect.fnUntraced(function* (
     .pipe(Effect.mapError((cause) => storageError("storage_io", String(cause), 500)));
 
   const compressed = limitCompressedBytes(source, sink.maxCompressedBytes);
-  const entries = codec.tarEntries(codec.gunzip(compressed));
+  let unpacked = 0;
+  const decoded = codec.gunzip(compressed).pipe(
+    Stream.mapEffect((chunk) => {
+      unpacked += chunk.length;
+      return unpacked > (overrides.maxUnpackedBytes ?? PUSH_LIMITS.maxUnpackedBytes)
+        ? Effect.fail(
+            storageError("unpacked_too_large", "Archive exceeds unpacked byte limit", 413),
+          )
+        : Effect.succeed(chunk);
+    }),
+  );
+  const entries = codec.tarEntries(decoded);
   yield* Stream.runForEach(entries, (entry: ArchiveEntry) => consumeEntry(sink, entry));
   return yield* sink.finish();
 });
