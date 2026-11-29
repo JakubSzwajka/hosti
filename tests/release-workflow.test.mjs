@@ -112,10 +112,25 @@ describe("gated two-image release workflow", () => {
       { name: "non-200 success", status: 202, body: healthy },
       { name: "redirect", status: 302, body: healthy },
       { name: "private health", status: 404, body: healthy },
+      { name: "incomplete transfer", status: 200, body: healthy, truncate: true },
+      {
+        name: "retries after an incomplete transfer",
+        status: 200,
+        body: healthy,
+        truncateOnce: true,
+        accepts: true,
+      },
     ];
     let response = cases[0];
+    let requests = 0;
     const server = createServer((_request, reply) => {
-      reply.writeHead(response.status, { "Content-Type": "application/json" });
+      requests++;
+      const truncated = response.truncate || (response.truncateOnce && requests === 1);
+      reply.writeHead(response.status, {
+        "Content-Type": "application/json",
+        Connection: "close",
+        ...(truncated ? { "Content-Length": Buffer.byteLength(response.body) + 1 } : {}),
+      });
       reply.end(response.body);
     });
     server.listen(0, "127.0.0.1");
@@ -127,14 +142,17 @@ describe("gated two-image release workflow", () => {
     for (const scenario of cases) {
       await t.test(scenario.name, async () => {
         response = scenario;
+        requests = 0;
         const wait = run("bash", [
           path.join(root, "scripts/wait-public-health.sh"),
           url,
           commit,
+          scenario.truncateOnce ? "5" : "0",
           "0",
         ]);
         if (scenario.accepts) {
           assert.match((await wait).stdout, /public health HTTP 200, commit 0123456789ab/);
+          assert.equal(requests, scenario.truncateOnce ? 2 : 1);
         } else {
           await assert.rejects(wait, { code: 1 });
         }
