@@ -82,6 +82,15 @@ jobs:
           cache-from: type=gha,scope=release
       - name: Smoke-test image handover
         run: bash scripts/handover-image-smoke.sh hosti-ci:handover
+      - name: Test production byte-range serving
+        run: |
+          docker run --rm --entrypoint node \
+            --volume "$GITHUB_WORKSPACE/apps/web/src/tests/serving-range-http.mjs:/hosti-tests/serving-range-http.mjs:ro" \
+            --volume "$GITHUB_WORKSPACE/fixtures/byte-range:/hosti-fixtures:ro" \
+            --env HOSTI_RANGE_TEST_STANDALONE_DIR=/app/apps/web \
+            --env HOSTI_RANGE_TEST_PRELOAD=/app/apps/web/scripts/private-channel-preload.mjs \
+            --env HOSTI_RANGE_TEST_FIXTURES_DIR=/hosti-fixtures \
+            hosti-ci:handover --test /hosti-tests/serving-range-http.mjs
 
   # The release ships the landing image too, so CI must test it.
   landing:

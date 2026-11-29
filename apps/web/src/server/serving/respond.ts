@@ -2,6 +2,7 @@ import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
+import { parseByteRange } from "@hosti/serving";
 import { contentTypeFor } from "@/server/serving/content-type";
 
 function bundleCsp(frameAncestors: string): string {
@@ -69,7 +70,7 @@ export async function fileResponse(
   absolutePath: string,
   options: ServeOptions = {},
 ): Promise<Response | null> {
-  const status = options.status ?? 200;
+  let status = options.status ?? 200;
   let real: string;
   try {
     real = await fs.realpath(absolutePath);
@@ -96,12 +97,49 @@ export async function fileResponse(
     return new Response(null, { status: 304, headers });
   }
 
-  headers.set("Content-Length", String(stat.size));
+  let window: { start: number; end: number } | undefined;
+  if (status === 200) {
+    headers.set("Accept-Ranges", "bytes");
+    if (request.method === "GET") {
+      const range = matchesIfRange(request.headers.get("if-range"), etag, stat.mtime.toUTCString())
+        ? parseByteRange(request.headers.get("range"), stat.size)
+        : { kind: "ignore" as const };
+      if (range.kind === "unsatisfiable") {
+        headers.set("Content-Range", `bytes */${stat.size}`);
+        setFileLength(headers, 0);
+        return new Response(null, { status: 416, headers });
+      }
+      if (range.kind === "range") {
+        window = { start: range.start, end: range.end };
+        status = 206;
+        headers.set("Content-Range", `bytes ${range.start}-${range.end}/${stat.size}`);
+      }
+    }
+  }
+  setFileLength(headers, window ? window.end - window.start + 1 : stat.size);
   if (request.method === "HEAD") {
     return new Response(null, { status, headers });
   }
-  const body = Readable.toWeb(createReadStream(real)) as ReadableStream<Uint8Array>;
+  const body = Readable.toWeb(createReadStream(real, window)) as ReadableStream<Uint8Array>;
   return new Response(body, { status, headers });
+}
+
+function setFileLength(headers: Headers, length: number): void {
+  headers.set("Content-Length", String(length));
+  headers.set("X-Hosti-File-Length", String(length));
+}
+
+export async function headResponse(response: Response): Promise<Response> {
+  await response.body?.cancel();
+  return new Response(null, { status: response.status, headers: response.headers });
+}
+
+function matchesIfRange(header: string | null, etag: string, lastModified: string): boolean {
+  if (header === null) return true;
+  if (header.startsWith('"') || header.startsWith("W/")) {
+    return !etag.startsWith("W/") && header === etag;
+  }
+  return header === lastModified;
 }
 
 function matchesEtag(header: string | null, etag: string): boolean {

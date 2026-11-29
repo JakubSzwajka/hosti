@@ -423,6 +423,19 @@ A shared cache in front of Hosti, such as a CDN, must never hold one of these
 responses: a cached 404 for a still-locked asset once kept answering after the
 owner unlocked the link.
 
+Bundle files support single HTTP byte ranges in share links and owner previews,
+including unlocked pin links and signed preview grants. Valid ranges return
+206; unsatisfiable ranges return 416. HEAD returns the same file headers without
+a body. Generated revision archives remain full downloads.
+
+Use `pnpm dev` or `pnpm --filter @hosti/web start` outside Docker. These commands
+load the file-framing adapter, which preserves Content-Length through Next.js
+and keeps bundle file responses uncompressed. Custom Node startup must import
+`apps/web/scripts/bundle-file-preload.mjs`. The adapter covers `node:http`
+servers created with a request listener. It does not cover `node:https`; terminate
+TLS at a reverse proxy such as Traefik and use plain HTTP to Hosti. Catalog and
+API compression stay unchanged.
+
 ### Dokploy or another PaaS
 
 Either of these works on Dokploy. Other PaaS products have the same settings
