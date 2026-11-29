@@ -159,7 +159,7 @@ See [the proof setup skill](../.agents/skills/prove-setup/SKILL.md) for the exac
 This implementation requires no database migration.
 Do not deploy or change production during local proof.
 
-The current single-writer implementation makes `/api/health` private. The public release workflow poll and the PR73 ingress-container probes therefore receive 404. The public health curl used by earlier MCP deployment guidance is not a valid check for this configuration. See [single-writer handover](./handover.md#activation-blockers-and-proof-limits). Resolve the probe-channel conflict before activation. Local MCP proof does not prove a live deployment or zero downtime.
+Public `GET /api/health` returns HTTP 200 with `{status:"ok",commit}` for release and uptime probes. It does not report writer readiness. The deploy control hooks remain private and require container loopback. See [single-writer handover](./handover.md#activation-blockers-and-proof-limits). Local MCP proof does not prove a live deployment or zero downtime.
 
 Before any separately approved release, the release owner must check one real Clerk OAuth access token without retaining its clear value.
 Confirm string `aud` equals the exact resource, no `sid` or delegation claim exists, and `email` is present.

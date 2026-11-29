@@ -75,9 +75,11 @@ tar -czf "$work/bundle.tar.gz" -C "$(dirname "$0")/../fixtures/single-file" .
 
 docker run -d --name "$old" -v "$volume:/data" "$image" >/dev/null
 expect "old writer readiness" "$(wait_ready "$old" '"writer":true')" '^200 .*"ready":true,"writer":true,"schema":"4","epoch":null'
-expect "private health" "$(hook "$old" GET /api/health)" '^200 \{"status":"ok","commit":"[^"]+"\}$'
+expect "loopback health" "$(hook "$old" GET /api/health)" '^200 \{"status":"ok","commit":"[^"]+"\}$'
 expect "private smoke" "$(hook "$old" GET /internal/deploy/smoke)" '^200 .*"ok":true'
-for path in /api/health /internal/deploy/ready /internal/deploy/smoke; do
+commit="$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$image" | grep '^APP_COMMIT=' | cut -d= -f2-)"
+bash "$(dirname "$0")/wait-public-health.sh" "http://$(address "$old"):3000/api/health" "$commit" 0
+for path in /internal/deploy/ready /internal/deploy/smoke; do
   expect "public GET $path" "$(public "$old" -H 'X-Forwarded-For: 127.0.0.1' "http://hosti.test:3000$path")" '^404$'
 done
 for path in /internal/deploy/fence/on /internal/deploy/fence/off; do
@@ -92,6 +94,7 @@ expect "public push" "$(public "$old" -X POST -H "Authorization: Bearer $token" 
 
 expect "fence-on" "$(hook "$old" POST /internal/deploy/fence/on proof-epoch-a)" \
   '^200 \{"fenced":true,"drained":true,"epoch":"proof-epoch-a"\}$'
+bash "$(dirname "$0")/wait-public-health.sh" "http://$(address "$old"):3000/api/health" "$commit" 0
 expect "fenced push" "$(public "$old" -X POST -H "Authorization: Bearer $token" \
   -H 'Content-Type: application/gzip' --data-binary "@$work/bundle.tar.gz" \
   http://hosti.test:3000/api/v1/bundles/smoke-late/revisions)" '^503$'

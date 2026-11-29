@@ -35,7 +35,7 @@ an owner password or use a saved personal CLI login.
 
 Run `pnpm --filter @hosti/web dev --hostname 0.0.0.0` with the chosen `PORT`,
 `HOSTI_DATA_DIR`, and `HOSTI_KEEP_REVISIONS=2`. Save the PID and a local log.
-Ready means `GET http://127.0.0.1:<port>/login` returns 200. The health route is private in the production image and returns 404 from this unwrapped `next dev` process. Use only this origin for the proof. Run the CLI with
+Ready means `GET http://127.0.0.1:<port>/api/health` returns 200. Health is public in development and in the production image. Writer readiness is a separate private deploy hook. Use only this origin for the proof. Run the CLI with
 `node apps/cli/src/index.ts <command>` and the isolated CLI environment.
 
 ## Acceptance data

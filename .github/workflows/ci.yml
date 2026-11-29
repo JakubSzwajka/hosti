@@ -80,6 +80,10 @@ jobs:
           tags: hosti-ci:handover
           build-args: APP_COMMIT=${{ github.sha }}
           cache-from: type=gha,scope=release
+      - name: Test public production health and private deploy hooks
+        env:
+          APP_COMMIT: ${{ github.sha }}
+        run: bash scripts/public-health-image-smoke.sh hosti-ci:handover "$APP_COMMIT"
       - name: Smoke-test image handover
         run: bash scripts/handover-image-smoke.sh hosti-ci:handover
       - name: Test production byte-range serving
