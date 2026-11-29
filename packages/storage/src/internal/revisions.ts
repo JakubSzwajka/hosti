@@ -66,26 +66,30 @@ export const writeRevision = Effect.fnUntraced(function* (
 ): Effect.fn.Return<UnpackStats, StorageError> {
   const { archiveCodec, fileSystem: fs, path, crypto } = dependencies;
   const dir = revisionDir(path, input.bundlesRoot, input.bundleSlug, input.seq);
-  yield* fs
-    .remove(dir, { recursive: true, force: true })
-    .pipe(Effect.mapError((cause) => storageError("storage_io", String(cause), 500)));
-
   const unpack = input.format === "zip" ? unpackZip : unpackTarball;
-  const operation = Effect.gen(function* () {
+  const preparation = Effect.gen(function* () {
+    yield* fs
+      .remove(dir, { recursive: true, force: true })
+      .pipe(Effect.mapError((cause) => storageError("storage_io", String(cause), 500)));
     const stats = yield* unpack(archiveCodec, fs, path, input.source, dir, input.limits);
     yield* ensureEntryFile(fs, path, dir);
-    yield* flipCurrent(fs, path, crypto, input.bundlesRoot, input.bundleSlug, input.seq);
     return stats;
   });
-  return yield* operation.pipe(
-    Effect.tapError(() =>
-      fs.remove(dir, { recursive: true, force: true }).pipe(
-        Effect.mapError((cause) => storageError("storage_io", String(cause), 500)),
-        Effect.ignore,
-      ),
+  const stats = yield* preparation.pipe(
+    Effect.interruptible,
+    Effect.onExit((exit) =>
+      exit._tag === "Failure"
+        ? fs.remove(dir, { recursive: true, force: true }).pipe(Effect.orDie)
+        : Effect.void,
     ),
   );
-});
+  yield* flipCurrent(fs, path, crypto, input.bundlesRoot, input.bundleSlug, input.seq).pipe(
+    Effect.tapError(() =>
+      removeUnpublishedRevision(fs, dir, currentLink(path, input.bundlesRoot, input.bundleSlug)),
+    ),
+  );
+  return stats;
+}, Effect.uninterruptible);
 
 function flipCurrent(
   fs: FileSystem.FileSystem,
@@ -101,17 +105,25 @@ function flipCurrent(
       Effect.mapError((cause) => storageError("storage_io", String(cause), 500)),
     )}`;
     const staging = path.join(bundleDir(path, bundlesRoot, bundleSlug), stagingName);
-    yield* fs
-      .symlink(`r${seq}`, staging)
-      .pipe(Effect.mapError((cause) => storageError("storage_io", String(cause), 500)));
-    yield* fs.rename(staging, link).pipe(
+    yield* fs.symlink(`r${seq}`, staging).pipe(
+      Effect.andThen(fs.rename(staging, link)),
       Effect.mapError((cause) => storageError("storage_io", String(cause), 500)),
-      Effect.tapError(() =>
-        fs.remove(staging, { force: true }).pipe(
-          Effect.mapError((cause) => storageError("storage_io", String(cause), 500)),
-          Effect.ignore,
-        ),
-      ),
+      Effect.tapError(() => fs.remove(staging, { force: true }).pipe(Effect.orDie)),
     );
   });
 }
+
+const removeUnpublishedRevision = Effect.fnUntraced(function* (
+  fs: FileSystem.FileSystem,
+  dir: string,
+  link: string,
+) {
+  const target = yield* fs
+    .realPath(link)
+    .pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)));
+  if (target !== null) {
+    const candidate = yield* fs.realPath(dir);
+    if (target === candidate) return;
+  }
+  yield* fs.remove(dir, { recursive: true, force: true });
+}, Effect.orDie);

@@ -180,7 +180,7 @@ export async function setupProof() {
     check(!decoded.error, `tool protocol result: ${name}`);
     return JSON.parse(decoded.result.content[0].text);
   }
-  async function curl(url, method, input, output) {
+  async function curl(url, method, input, output, headers = {}) {
     const args = [
       "--silent",
       "--show-error",
@@ -193,6 +193,7 @@ export async function setupProof() {
     ];
     if (input) args.push("--upload-file", input, "--header", "Content-Type: application/gzip");
     if (output) args.push("--output", output);
+    for (const [name, value] of Object.entries(headers)) args.push("--header", `${name}: ${value}`);
     const child = spawn("curl", args, { stdio: ["pipe", "pipe", "pipe"] });
     const chunks = [];
     child.stdout.on("data", (chunk) => chunks.push(chunk));

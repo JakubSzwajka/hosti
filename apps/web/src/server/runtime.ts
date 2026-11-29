@@ -14,6 +14,7 @@ import { NodeWriterStateStore } from "@/server/node-writer-state";
 import { NodeIdentityCrypto } from "@/server/node-crypto";
 import { NodeArchiveCodec } from "@/server/storage/node-archive-codec";
 import { NodeRevisionIdentity } from "@/server/storage/node-revision-identity";
+import { NodeStagingSpace } from "@/server/storage/node-staging-space";
 
 const platformLayer = Layer.mergeAll(
   NodeCrypto.layer,
@@ -22,6 +23,7 @@ const platformLayer = Layer.mergeAll(
   NodeArchiveCodec.layer,
   NodeIdentityCrypto,
   NodeRevisionIdentity,
+  NodeStagingSpace,
 );
 const catalogLayer = Catalog.layer(dataDir(), catalogSchemaSql, { writerEpoch }).pipe(
   Layer.provide(NodeWriterStateStore),

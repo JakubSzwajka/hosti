@@ -1,7 +1,7 @@
 import { CATALOG_UPLOAD } from "@hosti/identity";
 import {
   COLLECTION_RULE,
-  PUSH_LIMITS,
+  MAX_BUFFERED_ARCHIVE_BYTES,
   SLUG_RULE,
   isValidSlug,
   readCollection,
@@ -23,10 +23,33 @@ async function post(request: Request): Promise<Response> {
   if (!signedIn.ok) return asJson(signedIn.response);
 
   // Authenticate before parsing the archive body to reject strangers without buffering uploads.
+  const maxFormBytes = MAX_BUFFERED_ARCHIVE_BYTES + 1024 * 1024;
+  let received = 0;
+  let oversized = Number(request.headers.get("content-length")) > maxFormBytes;
+  const tooLarge = () =>
+    errorResponse(
+      "push_too_large",
+      "Browser uploads are limited to 50 MiB; use MCP with tar.gz for bigger archives",
+      413,
+    );
+  if (oversized) return tooLarge();
   let form: FormData;
   try {
-    form = await request.formData();
+    const bounded = request.body?.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          received += chunk.length;
+          if (received > maxFormBytes) {
+            oversized = true;
+            throw new Error("Upload exceeds browser byte limit");
+          }
+          controller.enqueue(chunk);
+        },
+      }),
+    );
+    form = await new Response(bounded, { headers: request.headers }).formData();
   } catch {
+    if (oversized) return tooLarge();
     return errorResponse("bad_upload", "That upload did not arrive as a form", 400);
   }
 
@@ -37,12 +60,8 @@ async function post(request: Request): Promise<Response> {
   if (!(file instanceof File) || file.size === 0) {
     return errorResponse("empty_body", "Choose a .zip or .tar.gz to upload", 400);
   }
-  if (file.size > PUSH_LIMITS.maxCompressedBytes) {
-    return errorResponse(
-      "push_too_large",
-      `That archive is ${file.size} bytes; the limit is ${PUSH_LIMITS.maxCompressedBytes}`,
-      413,
-    );
+  if (file.size > MAX_BUFFERED_ARCHIVE_BYTES) {
+    return tooLarge();
   }
 
   const slug = text(form.get("slug"));

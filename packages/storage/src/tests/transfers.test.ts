@@ -6,13 +6,21 @@ import { Crypto, Effect, FileSystem, Layer, Path, Exit } from "effect";
 import { TestClock } from "effect/testing";
 import {
   Transfers,
+  StagingSpace,
   TRANSFER_TTL_MS,
   MAX_TRANSFERS,
   type Transfer,
   type TransferInput,
 } from "../index";
 
-const platform = Layer.mergeAll(NodeCrypto.layer, NodeFileSystem.layer, NodePath.layer);
+const platform = Layer.mergeAll(
+  NodeCrypto.layer,
+  NodeFileSystem.layer,
+  NodePath.layer,
+  Layer.succeed(StagingSpace, {
+    availableBytes: () => Effect.succeed(20n * 1024n ** 3n),
+  }),
+);
 const upload: TransferInput = {
   kind: "upload",
   subject: "user_test",
@@ -113,7 +121,7 @@ it.layer(Transfers.layer.pipe(Layer.provideMerge(platform)))("persistent transfe
       for (const input of [
         { ...upload, slug: "../test" },
         { ...upload, title: "x".repeat(201) },
-        { ...upload, maxBytes: 50 * 1024 * 1024 + 1 },
+        { ...upload, maxBytes: 200 * 1024 * 1024 + 1 },
         { ...upload, collection: "-" },
       ]) {
         expect((yield* transfers.issue(root, input).pipe(Effect.flip)).status).toBe(400);

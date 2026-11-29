@@ -13,6 +13,8 @@ export default defineConfig({
     include: ["src/tests/**/*.test.ts", "src/tests/**/*.test.tsx"],
     globals: false,
     pool: "forks",
+    isolate: true,
+    execArgv: ["--expose-gc"],
     testTimeout: 20000,
   },
 });

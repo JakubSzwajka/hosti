@@ -32,11 +32,16 @@ export const NodeArchiveCodec = {
   }),
 };
 
-function readTarEntries(readable: Readable): AsyncGenerator<ArchiveEntry> {
-  return (async function* () {
-    const parser = new Parser();
+function readTarEntries(readable: Readable): AsyncIterable<ArchiveEntry> {
+  let interruptPendingRead = () => {
+    readable.destroy();
+  };
+  const iterator = (async function* () {
+    const parser = new Parser({ brotli: false, zstd: false });
     const pending: ReadEntry[] = [];
-    let ended = false;
+    let active: ReadEntry | undefined;
+    let inputEnded = false;
+    let parserEnded = false;
     let failure: unknown;
     let resume: (() => void) | undefined;
     const wake = () => {
@@ -50,40 +55,70 @@ function readTarEntries(readable: Readable): AsyncGenerator<ArchiveEntry> {
       wake();
     });
     parser.on("error", (cause: unknown) => {
+      active?.end();
       failure = cause;
-      ended = true;
+      parserEnded = true;
       wake();
     });
+    parser.on("eof", () => {
+      readable.unpipe(parser);
+      parser.end();
+      readable.resume();
+    });
     parser.on("end", () => {
-      ended = true;
+      parserEnded = true;
+      wake();
+    });
+    readable.on("end", () => {
+      inputEnded = true;
       wake();
     });
     readable.on("error", (cause: unknown) => {
       failure = cause;
-      ended = true;
+      inputEnded = true;
       parser.abort(cause instanceof Error ? cause : new Error(String(cause)));
       wake();
     });
+    interruptPendingRead = () => {
+      active?.end();
+      readable.unpipe(parser);
+      readable.destroy();
+      parser.abort(new Error("Archive reading interrupted"));
+      wake();
+    };
     readable.pipe(parser);
 
     try {
       while (true) {
         const entry = pending.shift();
         if (entry !== undefined) {
+          active = entry;
           yield archiveEntry(entry);
+          active = undefined;
           continue;
         }
         if (failure !== undefined) throw failure;
-        if (ended) return;
+        if (inputEnded && parserEnded) return;
         await new Promise<void>((resolve) => {
           resume = resolve;
         });
       }
     } finally {
+      active?.destroy();
+      for (const entry of pending) entry.destroy();
       readable.unpipe(parser);
       if (!readable.destroyed) readable.destroy();
     }
   })();
+  return {
+    [Symbol.asyncIterator]: () => ({
+      next: () => iterator.next(),
+      return: () => {
+        interruptPendingRead();
+        return iterator.return();
+      },
+    }),
+  };
 }
 
 function archiveEntry(entry: ReadEntry): ArchiveEntry {
