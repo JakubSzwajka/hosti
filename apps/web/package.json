@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "HOSTI_DATA_DIR=${HOSTI_DATA_DIR:-../../data} next dev -p ${PORT:-3000}",
+    "dev": "HOSTI_DATA_DIR=${HOSTI_DATA_DIR:-../../data} NODE_OPTIONS=\"${NODE_OPTIONS:-} --import=./scripts/bundle-file-preload.mjs\" next dev -p ${PORT:-3000}",
     "build": "next build",
-    "start": "HOSTI_DATA_DIR=${HOSTI_DATA_DIR:-../../data} next start -p ${PORT:-3000}",
+    "start": "HOSTI_DATA_DIR=${HOSTI_DATA_DIR:-../../data} NODE_OPTIONS=\"${NODE_OPTIONS:-} --import=./scripts/bundle-file-preload.mjs\" next start -p ${PORT:-3000}",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.effect.json --noEmit",
     "test": "vitest run",
     "token:new": "node scripts/new-token.mjs",

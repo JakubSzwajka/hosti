@@ -1,4 +1,5 @@
 import { serveBundleRequest, unlockBundleRequest } from "@/server/serving/serve-bundle";
+import { headResponse } from "@/server/serving/respond";
 import { writerRoute } from "@/app/_http/writer-route";
 
 export const runtime = "nodejs";
@@ -9,7 +10,7 @@ export async function GET(request: Request): Promise<Response> {
 }
 
 export async function HEAD(request: Request): Promise<Response> {
-  return serveBundleRequest(request);
+  return headResponse(await GET(request));
 }
 
 async function post(request: Request): Promise<Response> {

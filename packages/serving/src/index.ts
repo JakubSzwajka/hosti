@@ -1,4 +1,6 @@
 export { Serving } from "./serving";
+export { parseByteRange } from "./byte-range";
+export type { ByteRange } from "./byte-range";
 export type { GateFault, GatePageInput } from "./gate-page";
 export {
   PREVIEW_TOKEN_TTL_MS,
