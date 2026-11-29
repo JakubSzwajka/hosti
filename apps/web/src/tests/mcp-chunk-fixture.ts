@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { Readable } from "node:stream";
+import type { Readable } from "node:stream";
 import { base, dataDir, upload } from "./mcp-fixture";
 import { signPreviewToken } from "./support";
 import { PUT } from "@/app/api/mcp/uploads/[id]/route";
@@ -13,7 +13,26 @@ export function staged(url: string) {
 }
 
 export function putStream(url: string, body: Readable, range?: string) {
-  return putBody(url, Readable.toWeb(body) as ReadableStream<Uint8Array>, range);
+  // Avoid Readable.toWeb Buffer copies in mcp-chunked.test.ts\u0027s memory sample.
+  const iterator = body[Symbol.asyncIterator]() as AsyncIterableIterator<Uint8Array>;
+  return putBody(
+    url,
+    new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          const next = await iterator.next();
+          if (next.done) controller.close();
+          else controller.enqueue(next.value);
+        },
+        async cancel() {
+          body.destroy();
+          await iterator.return?.();
+        },
+      },
+      { highWaterMark: 0 },
+    ),
+    range,
+  );
 }
 
 export function putBody(url: string, body: ReadableStream<Uint8Array>, range?: string) {
