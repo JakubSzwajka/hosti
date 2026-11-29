@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
+import { createServer } from "node:http";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const workflow = fs.readFileSync(path.join(root, ".github/workflows/release-create.yml"), "utf8");
@@ -96,6 +100,48 @@ describe("gated two-image release workflow", () => {
     assert.match(ci, /hosti-private\.kubaszwajka\.com\/v\/example\?x=y/);
   });
 
+  it("accepts only HTTP 200 health with the expected image commit", async (t) => {
+    const commit = "0123456789abcdef0123456789abcdef01234567";
+    const healthy = JSON.stringify({ status: "ok", commit: commit.slice(0, 12) });
+    const cases = [
+      { name: "matching image", status: 200, body: healthy, accepts: true },
+      { name: "old image", status: 200, body: '{"status":"ok","commit":"aaaaaaaaaaaa"}' },
+      { name: "missing commit", status: 200, body: '{"status":"ok"}' },
+      { name: "failed status", status: 200, body: '{"status":"failed","commit":"0123456789ab"}' },
+      { name: "invalid JSON", status: 200, body: "not JSON" },
+      { name: "non-200 success", status: 202, body: healthy },
+      { name: "redirect", status: 302, body: healthy },
+      { name: "private health", status: 404, body: healthy },
+    ];
+    let response = cases[0];
+    const server = createServer((_request, reply) => {
+      reply.writeHead(response.status, { "Content-Type": "application/json" });
+      reply.end(response.body);
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    t.after(() => server.close());
+    const address = server.address();
+    const url = `http://127.0.0.1:${address.port}/api/health`;
+    const run = promisify(execFile);
+    for (const scenario of cases) {
+      await t.test(scenario.name, async () => {
+        response = scenario;
+        const wait = run("bash", [
+          path.join(root, "scripts/wait-public-health.sh"),
+          url,
+          commit,
+          "0",
+        ]);
+        if (scenario.accepts) {
+          assert.match((await wait).stdout, /public health HTTP 200, commit 0123456789ab/);
+        } else {
+          await assert.rejects(wait, { code: 1 });
+        }
+      });
+    }
+  });
+
   it("waits for the app health, then tells the operator to deploy landing with Alchemy", () => {
     const appHealth = position("Wait for the new commit on health");
     const landingCommand = position("Print the landing deploy command");
@@ -112,6 +158,9 @@ describe("gated two-image release workflow", () => {
     );
     assert.match(workflow, /serves commit \$\{SHA12\}/);
     assert.match(workflow, /tee -a "\$GITHUB_STEP_SUMMARY"/);
-    assert.match(workflow, /\[ "\$\{seen:0:12\}" = "\$SHA12" \]/g);
+    assert.match(
+      workflow,
+      /bash scripts\/wait-public-health\.sh "\$\{URL%\/\}\$\{HEALTH_PATH\}" "\$SHA12"/,
+    );
   });
 });

@@ -96,7 +96,7 @@ afterAll(async () => {
 
 describe("private deploy hooks", () => {
   it.each(Object.keys(hookPath) as (keyof typeof hookPath)[])(
-    "answers %s only on the private channel",
+    "applies the public access contract to %s despite spoofed private headers",
     async (name) => {
       const spoofed = new Request(`${ORIGIN}${hookPath[name]}`, {
         method: name === "on" || name === "off" ? "POST" : "GET",
@@ -109,14 +109,14 @@ describe("private deploy hooks", () => {
         },
         ...(name === "on" || name === "off" ? { body: JSON.stringify({ epoch: "spoofed" }) } : {}),
       });
-      expect((await hook[name](spoofed)).status).toBe(404);
+      expect((await hook[name](spoofed)).status).toBe(name === "health" ? 200 : 404);
       expect(await readiness()).toEqual({ ready: true, writer: true, schema: "4", epoch: null });
     },
   );
 
   it("reports health, readiness and a smoke read without writing", async () => {
     const used = tokenUse("handover");
-    const healthResponse = await health(support.privateRequest(`${ORIGIN}${hookPath.health}`));
+    const healthResponse = health(new Request(`${ORIGIN}${hookPath.health}`));
     expect(await healthResponse.json()).toMatchObject({ status: "ok" });
     const smokeResponse = await smoke(support.privateRequest(`${ORIGIN}${hookPath.smoke}`));
     expect(smokeResponse.status).toBe(200);

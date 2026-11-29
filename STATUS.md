@@ -43,10 +43,10 @@ v0.4.0 replaces `HOSTI_OWNER_PASSWORD` with `HOSTI_OWNER_PASSWORD_HASH`. See
   restore an older backup over writes made by the new writer. Outside a proved
   compatible handover, database upgrades remain forward-only. See
   [single-writer handover](./docs/handover.md).
-- **Handover activation is blocked.** Private health and control hooks reject
-  the current public release poll and non-loopback ingress probes. Resolve that
-  probe-channel conflict before activation. No live cutover or zero-downtime
-  result is proved.
+- **Handover activation is blocked.** Public health supports release and uptime
+  probes. Private control hooks still require container loopback, including
+  readiness checks. Receiver integration needs proof before activation. No live
+  cutover or zero-downtime result is proved.
 - **In-memory counters.** Login and pin rate limits and pending agent
   connections live in server memory, and a restart clears them.
 

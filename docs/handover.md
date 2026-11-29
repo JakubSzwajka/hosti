@@ -43,13 +43,14 @@ A process is eligible when its epoch is not spent and either no fence is active 
 
 ## Private control hooks
 
-All five hooks are private, including health. The preload removes any incoming `x-hosti-private-channel` header. It stamps its own unpredictable process secret only when the TCP peer address is loopback: `127.0.0.0/8`, `::1`, or `::ffff:127.x`. Routes compare that secret with a timing-safe check.
+`GET /api/health` is public. It returns HTTP 200 with only `{status:"ok",commit}` and `Cache-Control: no-store`, including on a fenced reader. The commit is the first 12 characters of `APP_COMMIT`, or `"unknown"` when unset. Health does not report writer readiness or fence state.
 
-The routes do not trust `Host`, forwarded-address headers, or `X-Small-App-Epoch` as proof of private access. Non-private requests receive Hosti's normal 404 page. A public release poll or ingress-container probe cannot call these hooks under the current channel rule.
+Only the four `/internal/deploy/*` control hooks are private. The preload removes any incoming `x-hosti-private-channel` header. It stamps its own unpredictable process secret only when the TCP peer address is loopback: `127.0.0.0/8`, `::1`, or `::ffff:127.x`. Routes compare that secret with a timing-safe check.
+
+The routes do not trust `Host`, forwarded-address headers, or `X-Small-App-Epoch` as proof of private access. Non-private requests to the control hooks receive Hosti's normal 404 page. Public release polls and uptime probes use `/api/health`. Writer readiness stays on the private `/internal/deploy/ready` hook.
 
 | Method and path | Result |
 | --- | --- |
-| `GET /api/health` | HTTP 200 with `{status:"ok",commit}`. Also works on a fenced reader. |
 | `GET /internal/deploy/ready` | HTTP 200 with `{ready,writer,schema,epoch}`. `schema` is a string. Polling may promote an eligible reader. |
 | `GET /internal/deploy/smoke` | HTTP 200 with `{ok:true,writer,schema,bundles}` after a read. It does not promote, migrate, or update token state. |
 | `POST /internal/deploy/fence/on` | Fence and drain the current writer. |
@@ -113,6 +114,8 @@ Do not restore an older backup over writes made by the new writer. Compatibility
 
 ## Activation blockers and proof limits
 
-The private-only hook rule currently conflicts with existing platform probes. The public poll in `.github/workflows/release-create.yml` receives 404 from `/api/health`. The PR73 ingress-container probes use a non-loopback peer and also receive 404. The public health curl described in `docs/mcp.md` has the same limitation. Do not change those workflows or infer that this implementation has completed platform integration. Resolve and review the probe-channel conflict before activation.
+The release workflow and CI image smoke share `scripts/wait-public-health.sh`. It requires HTTP 200, `status: "ok"`, and the expected image commit from public health. CI starts the production image with its default command and calls its non-loopback container IP. It also checks that public deploy-hook requests return 404.
+
+Ingress-container calls to private control hooks still receive 404. A handover receiver must use container loopback for readiness and fence control. Public health alone does not prove writer ownership or completed platform integration.
 
 The local image proof does not test the live receiver, deployment journal, route switch, ingress acknowledgement, backup adapter, or a real volume cutover. It does not establish zero downtime. Follow the isolated procedure in [the proof setup skill](../.agents/skills/prove-setup/SKILL.md).
