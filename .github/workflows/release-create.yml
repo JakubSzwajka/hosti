@@ -199,7 +199,7 @@ jobs:
 
   deploy:
     needs: build-and-tag
-    if: ${{ !cancelled() && !inputs.dry_run && (needs.build-and-tag.result == 'success' || inputs.redeploy != '') }}
+    if: ${{ !cancelled() && !inputs.dry_run && vars.HOSTI_DEPLOY_TARGET != 'alchemy' && (needs.build-and-tag.result == 'success' || inputs.redeploy != '') }}
     runs-on: ubuntu-24.04 # public repo: GitHub-hosted minutes are free
     timeout-minutes: 20
     permissions:
