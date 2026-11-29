@@ -66,25 +66,26 @@ export const writeRevision = Effect.fnUntraced(function* (
 ): Effect.fn.Return<UnpackStats, StorageError> {
   const { archiveCodec, fileSystem: fs, path, crypto } = dependencies;
   const dir = revisionDir(path, input.bundlesRoot, input.bundleSlug, input.seq);
-  yield* fs
-    .remove(dir, { recursive: true, force: true })
-    .pipe(Effect.mapError((cause) => storageError("storage_io", String(cause), 500)));
-
   const unpack = input.format === "zip" ? unpackZip : unpackTarball;
-  const operation = Effect.gen(function* () {
+  const preparation = Effect.gen(function* () {
+    yield* fs
+      .remove(dir, { recursive: true, force: true })
+      .pipe(Effect.mapError((cause) => storageError("storage_io", String(cause), 500)));
     const stats = yield* unpack(archiveCodec, fs, path, input.source, dir, input.limits);
     yield* ensureEntryFile(fs, path, dir);
-    yield* flipCurrent(fs, path, crypto, input.bundlesRoot, input.bundleSlug, input.seq);
     return stats;
   });
-  return yield* operation.pipe(
+  const stats = yield* preparation.pipe(
+    Effect.interruptible,
     Effect.onExit((exit) =>
       exit._tag === "Failure"
         ? fs.remove(dir, { recursive: true, force: true }).pipe(Effect.orDie)
         : Effect.void,
     ),
   );
-});
+  yield* flipCurrent(fs, path, crypto, input.bundlesRoot, input.bundleSlug, input.seq);
+  return stats;
+}, Effect.uninterruptible);
 
 function flipCurrent(
   fs: FileSystem.FileSystem,
