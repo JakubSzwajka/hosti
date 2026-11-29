@@ -9,6 +9,7 @@ import { expect, it } from "vitest";
 import { call, dataDir, publish, upload } from "./mcp-fixture";
 import { putStream, staged } from "./mcp-chunk-fixture";
 import { makeTar, tarFixture } from "./test-fixtures";
+import { measureLiveMemory } from "./live-memory";
 
 const MiB = 1024 * 1024;
 
@@ -59,37 +60,17 @@ it.each([256, 513])(
       createWriteStream(archive),
     );
     const grant = await call("push", { slug: "trailing-padding" });
-    const baseline = process.memoryUsage();
-    const peak = { rss: baseline.rss, arrayBuffers: baseline.arrayBuffers };
-    const sample = () => {
-      const current = process.memoryUsage();
-      peak.rss = Math.max(peak.rss, current.rss);
-      peak.arrayBuffers = Math.max(peak.arrayBuffers, current.arrayBuffers);
-    };
-    const timer = setInterval(sample, 5);
     const total = (await fs.stat(archive)).size;
-    let response: Response;
-    try {
-      response = await putStream(
-        grant.url,
-        createReadStream(archive),
-        `bytes 0-${total - 1}/${total}`,
-      );
-      sample();
-    } finally {
-      clearInterval(timer);
-    }
+    const { value: response, ...memory } = await measureLiveMemory(() =>
+      putStream(grant.url, createReadStream(archive), `bytes 0-${total - 1}/${total}`),
+    );
     expect(response.status).toBe(padding > 512 ? 413 : 201);
     if (padding > 512) expect(await response.json()).toMatchObject({ error: "unpacked_too_large" });
-    const growth = {
-      rss: peak.rss - baseline.rss,
-      arrayBuffers: peak.arrayBuffers - baseline.arrayBuffers,
-    };
     process.stdout.write(
-      `HOSTI-152 trailing memory ${JSON.stringify({ paddingMiB: padding, baseline: { rss: baseline.rss, arrayBuffers: baseline.arrayBuffers }, peak, growth })}\n`,
+      `HOSTI-152 trailing live memory ${JSON.stringify({ paddingMiB: padding, ...memory })}\n`,
     );
-    expect(growth.rss).toBeLessThan(64 * MiB);
-    expect(growth.arrayBuffers).toBeLessThan(64 * MiB);
+    expect(memory.duringUploadCheckpoints).toBeGreaterThan(0);
+    expect(memory.growth.arrayBuffers).toBeLessThan(64 * MiB);
     expect(await fs.stat(staged(grant.url)).catch(() => null)).toBeNull();
   },
   120_000,

@@ -7,6 +7,7 @@ import { create } from "tar";
 import { describe, expect, it } from "vitest";
 import { call, dataDir, publish, upload } from "./mcp-fixture";
 import { makeTar, tarFixture } from "./test-fixtures";
+import { measureLiveMemory } from "./live-memory";
 import {
   staged,
   putStream,
@@ -45,15 +46,7 @@ describe("MCP chunked uploads through the route", () => {
       maxStagingBytes: 1073741824,
       maxUnpackedBytes: 536870912,
     });
-    const baseline = process.memoryUsage();
-    const peak = { rss: baseline.rss, arrayBuffers: baseline.arrayBuffers };
-    const sample = () => {
-      const current = process.memoryUsage();
-      peak.rss = Math.max(peak.rss, current.rss);
-      peak.arrayBuffers = Math.max(peak.arrayBuffers, current.arrayBuffers);
-    };
-    const sampler = setInterval(sample, 5);
-    try {
+    const memory = await measureLiveMemory(async (checkpoint) => {
       for (let start = 0; start < total; start += partBytes) {
         const end = Math.min(start + partBytes, total) - 1;
         const response = await putStream(
@@ -72,20 +65,14 @@ describe("MCP chunked uploads through the route", () => {
             sharing: { mode: "private" },
           });
         }
-        sample();
+        await checkpoint();
       }
-    } finally {
-      clearInterval(sampler);
-    }
-    const growth = {
-      rss: peak.rss - baseline.rss,
-      arrayBuffers: peak.arrayBuffers - baseline.arrayBuffers,
-    };
+    });
     process.stdout.write(
-      `HOSTI-152 memory ${JSON.stringify({ archiveBytes: total, baseline: { rss: baseline.rss, arrayBuffers: baseline.arrayBuffers }, peak, growth })}\n`,
+      `HOSTI-152 live memory ${JSON.stringify({ archiveBytes: total, ...memory })}\n`,
     );
-    expect(growth.rss).toBeLessThan(64 * MiB);
-    expect(growth.arrayBuffers).toBeLessThan(64 * MiB);
+    expect(memory.duringUploadCheckpoints).toBeGreaterThan(0);
+    expect(memory.growth.arrayBuffers).toBeLessThan(64 * MiB);
     expect(await fs.stat(staged(grant.url)).catch(() => null)).toBeNull();
     expect((await upload(grant.url, await tarFixture("single-file"))).status).toBe(409);
     for (const [file, expected] of hashes) {

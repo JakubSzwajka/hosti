@@ -1,5 +1,5 @@
 import { ArchiveCodec, Storage } from "@hosti/storage";
-import { Deferred, Effect, Fiber, FileSystem, Layer, Stream } from "effect";
+import { Cause, Deferred, Effect, Fiber, FileSystem, Layer, Stream } from "effect";
 import { TestClock } from "effect/testing";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -115,10 +115,12 @@ it("keeps current intact and commits the catalog when the deadline fires after r
       yield* Deferred.await(renamed);
       yield* TestClock.adjust(120_000);
       yield* Deferred.succeed(resume, undefined);
-      yield* Fiber.join(fiber);
+      return yield* Fiber.join(fiber);
     }).pipe(Effect.provide(TestClock.layer())),
   );
   expect(outcome.ok).toBe(true);
+  if (!outcome.ok || outcome.value._tag !== "Failure") throw new Error("Deadline did not win");
+  expect(Cause.squash(outcome.value.cause)).toMatchObject({ code: "upload_timeout", status: 408 });
   expect(await fs.realpath(current).catch(() => null)).toBe(
     path.join(dataDir, "bundles", slug, "r2"),
   );
