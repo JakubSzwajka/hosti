@@ -7,6 +7,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { runInNewContext } from "node:vm";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const workflow = fs.readFileSync(path.join(root, ".github/workflows/release-create.yml"), "utf8");
@@ -20,6 +21,28 @@ const position = (text) => {
 };
 
 describe("gated two-image release workflow", () => {
+  it("blocks Dokploy releases and redeploys when Alchemy owns the app", () => {
+    const condition = workflow
+      .match(/\n {2}deploy:[\s\S]*?\n {4}if: \$\{\{ (.*?) \}\}/)[1]
+      .replaceAll("cancelled()", "cancelled")
+      .replaceAll("inputs.dry_run", "dryRun")
+      .replaceAll("vars.HOSTI_DEPLOY_TARGET", "target")
+      .replaceAll("needs.build-and-tag.result", "result")
+      .replaceAll("inputs.redeploy", "redeploy");
+    for (const [target, result, redeploy, expected] of [
+      ["alchemy", "success", "", false],
+      ["alchemy", "skipped", "v0.9.1", false],
+      ["", "success", "", true],
+      ["dokploy", "skipped", "v0.9.1", true],
+      ["", "failure", "", false],
+    ]) {
+      assert.equal(
+        runInNewContext(condition, { target, result, redeploy, cancelled: false, dryRun: false }),
+        expected,
+      );
+    }
+  });
+
   it("runs only by workflow dispatch and keeps dry runs side-effect free", () => {
     assert.match(workflow, /on:\n {2}workflow_dispatch:/);
     assert.doesNotMatch(workflow, /\n {2}push:/);

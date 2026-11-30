@@ -62,6 +62,19 @@ pass before you release. A dry run reports the gate in the step summary and
 never fails on it. `deploy` and `redeploy` skip the gate, so a rollback does
 not depend on CI.
 
+## Alchemy cutover guard
+
+Set the repository variable `HOSTI_DEPLOY_TARGET=alchemy` only during the approved
+Hosti cutover. The deploy job then skips releases and redeploys. Builds and tags
+still run. Keep the existing Dokploy settings because build preflight reads them.
+The skipped job sends no Slack notice and prints no landing command.
+
+Merge this guard first. Drain queued and running releases before stopping Dokploy.
+Do not rerun workflows from older commits: those versions lack this guard.
+After cutover, resolve the built app image digest and update infra's
+`alchemy/hosti/runtime.mjs` through a PR. The operator deploys that stack.
+Follow infra's `alchemy/hosti/CUTOVER.md` for cutover and rollback.
+
 ## Cut a release
 
 1. [ ] Preview it:
