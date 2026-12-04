@@ -37,21 +37,10 @@ for arg in "$@"; do
   esac
 done
 
-state_root="${HOME}/.local/share/alchemy/state"
-install -d -m 0700 "$state_root"
-chmod 0700 "$state_root"
-mkdir -p .alchemy
-if [ -L .alchemy/state ]; then
-  target="$(readlink .alchemy/state)"
-  if [ "$target" != "$state_root" ]; then
-    echo "refusing: .alchemy/state points to $target, expected $state_root" >&2
-    exit 1
-  fi
-elif [ -e .alchemy/state ]; then
-  echo "refusing: .alchemy/state is not a symlink; move its contents to $state_root and remove it" >&2
-  exit 1
-else
-  ln -s "$state_root" .alchemy/state
+# Without CLOUDFLARE_ACCOUNT_ID, Alchemy ignores CLOUDFLARE_API_TOKEN and silently uses the profile login.
+if [ -n "${CLOUDFLARE_API_TOKEN:-}" ] && [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+  echo "refusing: CLOUDFLARE_API_TOKEN is set but CLOUDFLARE_ACCOUNT_ID is not" >&2
+  exit 2
 fi
 
 export LANDING_VERSION="$version"
