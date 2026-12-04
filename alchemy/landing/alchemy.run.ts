@@ -1,6 +1,7 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Docker from "@alchemy.run/docker";
 import * as Alchemy from "alchemy";
+import { Stage } from "alchemy/Stage";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -16,11 +17,15 @@ const LandingVersion = Config.schema(
 );
 const LandingHost = Config.Literals([PROD_HOST, NEXT_HOST], "LANDING_HOST");
 
+const state = Layer.unwrap(
+  Effect.map(Stage, (stage) => (stage === "prod" ? Cloudflare.state() : Alchemy.localState())),
+);
+
 export default Alchemy.Stack(
   "hosti-landing",
   {
     providers: Layer.mergeAll(Docker.providers(), Cloudflare.providers()),
-    state: Alchemy.localState(),
+    state,
   },
   Effect.gen(function* () {
     const version = yield* LandingVersion;

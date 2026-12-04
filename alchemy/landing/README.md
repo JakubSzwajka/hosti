@@ -106,7 +106,42 @@ then deploy this stack back to `hosti-next.kubaszwajka.com`.
 
 ## State
 
-`deploy.sh` links `.alchemy/state` to `~/.local/share/alchemy/state` (mode
-`0700`). It refuses a link that points anywhere else, and a real directory.
-State stays outside the repo. Git ignores `.alchemy/`. Stack name
-`hosti-landing` keeps this state apart from the other stacks in that root.
+Stage `prod` keeps its state in the Cloudflare state store
+`alchemy-state-store`, the Worker that 3in1 prod uses. Other stages keep local
+state in `.alchemy/state`, which Git ignores. Alchemy reads the store URL and
+token from `~/.alchemy/profiles/<profile>/state-stores/cloudflare.json`.
+Without that file, it logs in to the store with the profile's Cloudflare
+login.
+
+The state moved from local files to Cloudflare on 2026-12-04 (INFRA-449). The
+infra tool `alchemy/tools/copy-local-state-to-cloudflare.ts` copied the
+`hosti-landing/prod` records and read them back.
+
+## Credentials
+
+By default, Alchemy uses the Cloudflare OAuth login in the profile. To use an
+API token instead, set both variables:
+
+```bash
+export CLOUDFLARE_API_TOKEN="$(secret get CLOUDFLARE_DEPLOY_API_TOKEN)"
+export CLOUDFLARE_ACCOUNT_ID=<account id>
+./deploy.sh plan v0.8.0 hosti.kubaszwajka.com
+```
+
+`deploy.sh` refuses a token without an account ID. Alchemy would otherwise
+fall back to the profile login without a word.
+
+The deploying machine also needs SSH access to `hetzner-manager`. The Docker
+context connects through `ssh://hetzner-manager`.
+
+## Roll back the state store
+
+1. Revert the INFRA-449 commit. `alchemy.run.ts` goes back to
+   `state: Alchemy.localState()`, and `deploy.sh` links `.alchemy/state` to
+   `~/.local/share/alchemy/state` again.
+2. The local `~/.local/share/alchemy/state/hosti-landing/prod` stays
+   unchanged. It is current only until the first deploy on Cloudflare state.
+   After that deploy, copy the newer records back first.
+
+An encrypted archive of the local state is in
+`s3://niulucpgbackup/alchemy-state/hosti-landing/2026-12-04/`.
