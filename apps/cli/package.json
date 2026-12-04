@@ -16,7 +16,7 @@
     "!src/tests"
   ],
   "dependencies": {
-    "tar": "7.5.22"
+    "tar": "8.0.2"
   },
   "devDependencies": {
     "@hosti/shared": "workspace:0.1.0",
