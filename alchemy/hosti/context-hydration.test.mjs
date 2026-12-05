@@ -16,9 +16,8 @@ import { join, resolve } from "node:path";
 import test from "node:test";
 
 const root = resolve(import.meta.dirname, "../..");
-const base = "547b4c4178b0161a52543fb17e1b7ec97c99c828";
 
-const run = (script, rootDir, home, bin) =>
+const run = (script, rootDir, home, bin, extraEnv = {}) =>
   spawnSync("bash", [script], {
     cwd: rootDir,
     encoding: "utf8",
@@ -44,6 +43,7 @@ const run = (script, rootDir, home, bin) =>
       LANDING_VERSION: "v1.2.3",
       LANDING_HOST: "hosti.kubaszwajka.com",
       LANDING_IMAGE: "ghcr.io/jakubszwajka/hosti:landing-v1.2.3",
+      ...extraEnv,
     },
   });
 
@@ -58,7 +58,7 @@ const fixtureStack = (destination, source) => {
   let content = readFileSync(file, "utf8");
   content = content.replace(
     'import * as Cloudflare from "@alchemy.run/cloudflare";',
-    'import * as Cloudflare from "@alchemy.run/cloudflare";\nimport { State } from "alchemy/State/State";\nimport { makeLocalState } from "alchemy/State/LocalState";\nimport * as Interaction from "alchemy/Interaction";\nconst fixtureState = () => Layer.succeed(State, Effect.gen(function* () {\n  const local = yield* makeLocalState();\n  return { ...local, get: (request) => Effect.gen(function* () {\n    const interaction = yield* Interaction.Interaction;\n    yield* interaction.output.info("fixture interaction output");\n    yield* Effect.logInfo("fixture effect log");\n    return { attr: { name: request.stack === "hosti" ? "hosti-hetzner-manager" : "hosti-landing-hetzner-manager" }, props: { docker: "host=ssh://hetzner-manager" } };\n  }) };\n}));',
+    'import * as Cloudflare from "@alchemy.run/cloudflare";\nimport { State } from "alchemy/State/State";\nimport { makeLocalState } from "alchemy/State/LocalState";\nimport * as Interaction from "alchemy/Interaction";\nconst fixtureState = () => Layer.succeed(State, Effect.gen(function* () {\n  const local = yield* makeLocalState();\n  return { ...local, get: (request) => Effect.gen(function* () {\n    if (process.env.FIXTURE_STATE_FAILURE === request.stack) yield* Effect.fail(new Error("fixture-private-state-error"));\n    const interaction = yield* Interaction.Interaction;\n    yield* interaction.output.info("fixture interaction output");\n    yield* Effect.logInfo("fixture effect log");\n    return { attr: { name: request.stack === "hosti" ? "persisted-app-context-7f3a" : "persisted-landing-context-92bd" }, props: { docker: "host=ssh://hetzner-manager" } };\n  }) };\n}));',
   );
   content = content.replace(
     /const state = Layer\.unwrap\([\s\S]*?\n\);/,
@@ -110,28 +110,26 @@ if (name === 'inspect') {
   const currentScript = join(temp, "deploy-contexts.sh");
   cpSync(join(root, "scripts/deploy-contexts.sh"), currentScript);
 
-  const prior = spawnSync("git", ["show", `${base}:scripts/deploy-contexts.sh`], {
-    cwd: root,
-    encoding: "utf8",
-  });
-  assert.equal(prior.status, 0, prior.stderr);
-  const priorScript = join(temp, "deploy-contexts-before.sh");
-  writeFileSync(priorScript, prior.stdout, { mode: 0o700 });
-  const before = run(priorScript, fixtureRoot, home, bin);
-  assert.notEqual(before.status, 0);
-  assert.equal(before.stderr, "Docker context hydration failed.\n");
-  assert.doesNotMatch(before.stdout + before.stderr, /fixture-secret-value|Service not found/);
   const after = run(currentScript, fixtureRoot, home, bin);
   assert.equal(after.status, 0, after.stderr);
   assert.equal(after.stdout, "Docker contexts hydrated.\n");
   assert.doesNotMatch(after.stdout + after.stderr, /fixture interaction output|fixture effect log/);
   assert.doesNotMatch(after.stdout + after.stderr, /fixture-secret-value/);
   assert.deepEqual(JSON.parse(readFileSync(created, "utf8")), {
-    "hosti-hetzner-manager": "ssh://hetzner-manager",
-    "hosti-landing-hetzner-manager": "ssh://hetzner-manager",
+    "persisted-app-context-7f3a": "ssh://hetzner-manager",
+    "persisted-landing-context-92bd": "ssh://hetzner-manager",
   });
   assert.equal(existsSync(join(home, "release-state/context-inspect.json")), true);
   writeFileSync(created, "{}");
+  const stateFailure = run(currentScript, fixtureRoot, home, bin, {
+    FIXTURE_STATE_FAILURE: "hosti",
+  });
+  assert.notEqual(stateFailure.status, 0);
+  assert.equal(stateFailure.stderr, "read-app-state failed.\n");
+  assert.doesNotMatch(
+    stateFailure.stdout + stateFailure.stderr,
+    /fixture-private-state-error|fixture-secret-value/,
+  );
   writeFileSync(join(temp, "fail-create"), "1");
   const failure = run(currentScript, fixtureRoot, home, bin);
   assert.notEqual(failure.status, 0);
