@@ -42,9 +42,14 @@
 | App code under `src/` sits in a layer folder (`app`, `delivery` for the CLI, `server`, `use-cases`) or is the `src/index.ts` entry | Dependency Cruiser `app-code-in-layers` | `.dependency-cruiser.cjs` |
 | No file or folder under `apps/` or `packages/` is named `utils`, `helpers`, or `misc` | Dependency Cruiser `no-ownerless-files` | `.dependency-cruiser.cjs` |
 | Imports resolve, except the generated Next declaration file | Dependency Cruiser `no-unresolved-imports` | `.dependency-cruiser.cjs` |
-| Hook policy, CLI package, landing, and release workflow cases pass | Node test runner over `tests/**/*.test.mjs` | `package.json`, `tests/*.test.mjs` |
+| Hook policy, CLI package, landing, release selection, exact image digests, and isolated release lifecycle cases pass | Node test runner over `tests/**/*.test.mjs` | `package.json`, `tests/*.test.mjs` |
+| Alchemy app and landing stacks typecheck with frozen Bun dependencies; app stack identity tests pass | Bun typecheck and Node test runner in CI | `.github/workflows/ci.yml`, `alchemy/hosti/tsconfig.json`, `alchemy/landing/tsconfig.json`, `alchemy/hosti/stack.test.mjs` |
+| Release shell scripts pass static checks | ShellCheck in CI | `.github/workflows/ci.yml`, `scripts/release-*.sh`, `scripts/deploy-contexts.sh` |
+| GitHub Actions workflows pass syntax and expression checks | actionlint 1.7.12 in CI | `.github/workflows/ci.yml`, `.github/workflows/*.yml` |
 | ESLint configuration tests pass | Node test runner | `tools/eslint/*.test.mjs`, `package.json` |
 | Workspace behavior tests pass; web tests seed through `apps/web/src/tests/support.ts` | Vitest through Turbo `test` | `apps/cli/package.json`, `apps/web/package.json`, Vitest configuration files |
+
+CI also runs the Alchemy stack checks, ShellCheck, and actionlint listed above. These checks are separate from `pnpm check`.
 
 `pnpm check` runs pins, Varlock environment validation, Biome, ESLint, workspace typechecks through Turbo, and Dependency Cruiser. `pnpm test` runs the Node test suites and workspace tests through Turbo. Turbo caching is off for both tasks. The vendored Next.js source under `.agent_sources/` is reference material and is excluded from Biome, ESLint, and Dependency Cruiser.
 

@@ -35,6 +35,38 @@ jobs:
           package-manager-cache: false
       - name: Install
         run: pnpm install --frozen-lockfile
+      - uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76
+        with:
+          bun-version: 1.4.4
+      - name: Install Alchemy app stack
+        working-directory: alchemy/hosti
+        run: bun install --frozen-lockfile
+      - name: Typecheck Alchemy app stack
+        working-directory: alchemy/hosti
+        run: bun run typecheck
+      - name: Test Alchemy app stack
+        run: node --test alchemy/hosti/stack.test.mjs
+      - name: Install Alchemy landing stack
+        working-directory: alchemy/landing
+        run: bun install --frozen-lockfile
+      - name: Typecheck Alchemy landing stack
+        working-directory: alchemy/landing
+        run: bun run typecheck
+      - name: ShellCheck release scripts
+        run: shellcheck scripts/release-*.sh scripts/deploy-contexts.sh
+      - name: Install and run actionlint
+        env:
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+          ACTIONLINT_VERSION: 1.7.12
+        run: |
+          install_dir="$RUNNER_TEMP/actionlint"
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          mkdir -p "$install_dir"
+          cd "$install_dir"
+          curl --fail --silent --show-error --location --retry 3 "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}" --output "$archive"
+          echo "$ACTIONLINT_SHA256  $archive" | sha256sum --check
+          tar -xzf "$archive" actionlint
+          "$install_dir/actionlint" "$GITHUB_WORKSPACE"/.github/workflows/*.yml
       - name: Check
         env:
           CHECK_BASE: ${{ github.event.pull_request.base.sha }}
