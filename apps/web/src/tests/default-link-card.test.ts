@@ -116,12 +116,25 @@ describe("a shared link's default card", () => {
   it.each([
     ["title", '<meta property="og:title" content="Own title" />'],
     ["image", "<meta name='og:image' content='https://example.test/own.png'>"],
-  ])("leaves a document that already has an og:%s byte-identical", async (kind, own) => {
+    ["title-content-first", '<meta content="A > B" property="og:title">'],
+    ["image-secure-url", '<meta property="og:image:secure_url" content="https://x.test/a.png">'],
+  ])("leaves a document that already has its own card (%s) byte-identical", async (kind, own) => {
     const html = `<!doctype html><html><head><title>Mine</title>${own}</head><body></body></html>`;
     const link = await sharedFiles(`card-own-${kind}`, { "index.html": html });
     const response = await serve(`/v/${link}/`, BOT);
     expect(await response.text()).toBe(html);
     expect(response.headers.get("content-length")).toBe(String(Buffer.byteLength(html)));
+  });
+
+  it("still cards a document whose only og tags are image sizes or commented out", async () => {
+    const html =
+      '<html><head data-note="a>b"><!-- <meta property="og:title" content="Old"> -->' +
+      '<meta property="og:image:width" content="1200"><title>Caf&eacute; &copy;</title>' +
+      "</head><body></body></html>";
+    const link = await sharedFiles("card-partial-own", { "index.html": html });
+    const body = await (await serve(`/v/${link}/`, BOT)).text();
+    expect(tags(body.slice(0, body.indexOf("<!--"))).get("og:title")).toBe("Café ©");
+    expect(body.startsWith('<html><head data-note="a>b">\n<meta ')).toBe(true);
   });
 
   it("leaves a document without a head tag byte-identical", async () => {

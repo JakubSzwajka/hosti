@@ -1,3 +1,6 @@
+import { decodeNamedCharacterReference } from "decode-named-character-reference";
+import { type HtmlTag, htmlTokens } from "./html-tags";
+
 export const LINK_CARD_IMAGES = {
   shared: "/og/hosti-card.png",
   private: "/og/hosti-private.png",
@@ -71,12 +74,15 @@ export function unavailableCardTags(baseUrl: string): string[] {
 
 export type DefaultCardInput = { baseUrl: string; fallbackTitle: string };
 
-const HEAD_OPEN = /<head(?:\s[^>]*)?>/i;
-const TITLE = /<title(?:\s[^>]*)?>([\s\S]*?)<\/title\s*>/i;
-const OWN_CARD = /<meta\b[^>]*og:(?:title|image)/i;
+const OWN_CARD_PROPERTIES = new Set([
+  "og:title",
+  "og:image",
+  "og:image:url",
+  "og:image:secure_url",
+]);
 
 function byteString(bytes: Uint8Array): string {
-  // One char per byte, so a regex index over this string is a byte offset into the file.
+  // One char per byte, so an index into this string is a byte offset into the file.
   let out = "";
   for (let start = 0; start < bytes.length; start += 0x8000) {
     out += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
@@ -84,35 +90,59 @@ function byteString(bytes: Uint8Array): string {
   return out;
 }
 
-const NAMED_ENTITIES: Record<string, string> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-  nbsp: " ",
-};
+const WINDOWS_1252_C1 =
+  "\u20ac\u0081\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u008d\u017d\u008f" +
+  "\u0090\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u009d\u017e\u0178";
 
-function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, name: string) => {
-    if (name.startsWith("#")) {
-      const code =
-        name[1] === "x" || name[1] === "X"
-          ? Number.parseInt(name.slice(2), 16)
-          : Number.parseInt(name.slice(1), 10);
-      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-    }
-    return NAMED_ENTITIES[name.toLowerCase()] ?? whole;
-  });
+function numericReference(code: number): string {
+  if (code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return "\ufffd";
+  if (code >= 0x80 && code <= 0x9f) return WINDOWS_1252_C1[code - 0x80] ?? "\ufffd";
+  return String.fromCodePoint(code);
 }
 
-function documentTitle(bytes: Uint8Array, text: string): string {
-  const headEnd = text.search(/<\/head\s*>/i);
-  const match = TITLE.exec(headEnd === -1 ? text : text.slice(0, headEnd));
-  if (!match?.[1]) return "";
-  const start = match.index + match[0].indexOf(">") + 1;
-  const raw = new TextDecoder().decode(bytes.subarray(start, start + match[1].length));
-  const title = decodeEntities(raw).replace(/\s+/g, " ").trim();
+function decodeCharacterReferences(text: string): string {
+  return text.replace(
+    /&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|([A-Za-z][A-Za-z0-9]*));/g,
+    (whole, decimal?: string, hex?: string, name?: string) => {
+      if (decimal !== undefined) return numericReference(Number.parseInt(decimal, 10));
+      if (hex !== undefined) return numericReference(Number.parseInt(hex, 16));
+      return (name !== undefined && decodeNamedCharacterReference(name)) || whole;
+    },
+  );
+}
+
+function isOwnCard(tag: HtmlTag): boolean {
+  if (tag.kind !== "start" || tag.name !== "meta") return false;
+  return ["property", "name"].some((key) =>
+    OWN_CARD_PROPERTIES.has((tag.attributes.get(key) ?? "").trim().toLowerCase()),
+  );
+}
+
+type CardSlot = { headEnd: number; title: { start: number; end: number } | null };
+
+function findCardSlot(text: string): CardSlot | null {
+  let headEnd = -1;
+  let inHead = true;
+  let titleStart = -1;
+  let title: CardSlot["title"] = null;
+  for (const token of htmlTokens(text)) {
+    if (token.kind === "malformed" || isOwnCard(token)) return null;
+    if (token.kind === "start" && token.name === "head" && headEnd === -1) headEnd = token.end;
+    if (token.kind === "start" && token.name === "title" && inHead && titleStart === -1) {
+      titleStart = token.end;
+    }
+    if (token.kind === "end" && token.name === "title" && titleStart !== -1 && !title) {
+      title = { start: titleStart, end: token.start };
+    }
+    if ((token.kind === "end" && token.name === "head") || token.name === "body") inHead = false;
+  }
+  return headEnd === -1 ? null : { headEnd, title };
+}
+
+function documentTitle(bytes: Uint8Array, slot: CardSlot): string {
+  if (!slot.title) return "";
+  const raw = new TextDecoder().decode(bytes.subarray(slot.title.start, slot.title.end));
+  const title = decodeCharacterReferences(raw).replace(/\s+/g, " ").trim();
   const chars = [...title];
   return chars.length > TITLE_MAX_CHARS
     ? `${chars.slice(0, TITLE_MAX_CHARS - 1).join("")}…`
@@ -120,19 +150,17 @@ function documentTitle(bytes: Uint8Array, text: string): string {
 }
 
 export function withDefaultLinkCard(html: Uint8Array, input: DefaultCardInput): Uint8Array | null {
-  const text = byteString(html);
-  if (OWN_CARD.test(text)) return null;
-  const head = HEAD_OPEN.exec(text);
-  if (!head) return null;
+  const slot = findCardSlot(byteString(html));
+  if (!slot) return null;
 
   const tags = cardTags({
-    title: documentTitle(html, text) || input.fallbackTitle,
+    title: documentTitle(html, slot) || input.fallbackTitle,
     description: SHARED_DESCRIPTION,
     image: `${input.baseUrl}${LINK_CARD_IMAGES.shared}`,
     imageAlt: "Hosti",
   });
   const inserted = new TextEncoder().encode(`\n${tags.join("\n")}\n`);
-  const cut = head.index + head[0].length;
+  const cut = slot.headEnd;
   const out = new Uint8Array(html.length + inserted.length);
   out.set(html.subarray(0, cut), 0);
   out.set(inserted, cut);

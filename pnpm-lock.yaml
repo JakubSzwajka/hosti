@@ -380,6 +380,9 @@ importers:
       '@hosti/shared':
         specifier: workspace:0.1.0
         version: link:../shared
+      decode-named-character-reference:
+        specifier: 1.3.0
+        version: 1.3.0
       effect:
         specifier: 4.0.0-rc.117
         version: 4.0.0-rc.117
