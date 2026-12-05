@@ -1,8 +1,14 @@
+import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { parseByteRange } from "@hosti/serving";
+import {
+  type DefaultCardInput,
+  parseByteRange,
+  unavailableCardTags,
+  withDefaultLinkCard,
+} from "@hosti/serving";
 import { contentTypeFor } from "@/server/serving/content-type";
 
 function bundleCsp(frameAncestors: string): string {
@@ -31,7 +37,11 @@ export type ServeOptions = {
   status?: number;
 
   embeddable?: boolean;
+  defaultCard?: DefaultCardInput;
+  notFoundCardBaseUrl?: string;
 };
+
+const CARD_HTML_MAX_BYTES = 8 * 1024 * 1024;
 
 export const HOSTI_PAGE_CSP = [
   "default-src 'none'",
@@ -82,12 +92,16 @@ export async function fileResponse(
   const stat = await fs.stat(real).catch(() => null);
   if (!stat?.isFile()) return null;
 
-  const etag = etagFor(stat.size, stat.mtimeMs);
+  const contentType = contentTypeFor(real);
+  const carded = await cardedHtml(real, stat.size, contentType, options);
+  const size = carded ? carded.length : stat.size;
+  const etag = carded ? cardedEtag(carded) : etagFor(stat.size, stat.mtimeMs);
+  const lastModified = carded ? "" : stat.mtime.toUTCString();
   const headers = bundleHeaders(
     {
-      "Content-Type": contentTypeFor(real),
+      "Content-Type": contentType,
       ETag: etag,
-      "Last-Modified": stat.mtime.toUTCString(),
+      ...(lastModified ? { "Last-Modified": lastModified } : {}),
       "Cache-Control": "no-cache",
     },
     options,
@@ -101,27 +115,48 @@ export async function fileResponse(
   if (status === 200) {
     headers.set("Accept-Ranges", "bytes");
     if (request.method === "GET") {
-      const range = matchesIfRange(request.headers.get("if-range"), etag, stat.mtime.toUTCString())
-        ? parseByteRange(request.headers.get("range"), stat.size)
+      const range = matchesIfRange(request.headers.get("if-range"), etag, lastModified)
+        ? parseByteRange(request.headers.get("range"), size)
         : { kind: "ignore" as const };
       if (range.kind === "unsatisfiable") {
-        headers.set("Content-Range", `bytes */${stat.size}`);
+        headers.set("Content-Range", `bytes */${size}`);
         setFileLength(headers, 0);
         return new Response(null, { status: 416, headers });
       }
       if (range.kind === "range") {
         window = { start: range.start, end: range.end };
         status = 206;
-        headers.set("Content-Range", `bytes ${range.start}-${range.end}/${stat.size}`);
+        headers.set("Content-Range", `bytes ${range.start}-${range.end}/${size}`);
       }
     }
   }
-  setFileLength(headers, window ? window.end - window.start + 1 : stat.size);
+  setFileLength(headers, window ? window.end - window.start + 1 : size);
   if (request.method === "HEAD") {
     return new Response(null, { status, headers });
   }
+  if (carded) {
+    const bytes = window ? carded.subarray(window.start, window.end + 1) : carded;
+    return new Response(new Uint8Array(bytes), { status, headers });
+  }
   const body = Readable.toWeb(createReadStream(real, window)) as ReadableStream<Uint8Array>;
   return new Response(body, { status, headers });
+}
+
+async function cardedHtml(
+  real: string,
+  size: number,
+  contentType: string,
+  options: ServeOptions,
+): Promise<Uint8Array | null> {
+  if (!options.defaultCard || !contentType.startsWith("text/html")) return null;
+  // A larger document streams untouched rather than being buffered whole for its card.
+  if (size === 0 || size > CARD_HTML_MAX_BYTES) return null;
+  const html = await fs.readFile(real);
+  return withDefaultLinkCard(html, options.defaultCard);
+}
+
+function cardedEtag(body: Uint8Array): string {
+  return `"card-${createHash("sha256").update(body).digest("hex").slice(0, 32)}"`;
 }
 
 function setFileLength(headers: Headers, length: number): void {
@@ -139,7 +174,7 @@ function matchesIfRange(header: string | null, etag: string, lastModified: strin
   if (header.startsWith('"') || header.startsWith("W/")) {
     return !etag.startsWith("W/") && header === etag;
   }
-  return header === lastModified;
+  return lastModified !== "" && header === lastModified;
 }
 
 function matchesEtag(header: string | null, etag: string): boolean {
@@ -150,12 +185,14 @@ function matchesEtag(header: string | null, etag: string): boolean {
     .some((value) => value === etag || value === `W/${etag}` || value === "*");
 }
 
-const NOT_FOUND_HTML = `<!doctype html>
+function notFoundHtml(cardBaseUrl: string | undefined): string {
+  const card = cardBaseUrl ? `\n    ${unavailableCardTags(cardBaseUrl).join("\n    ")}` : "";
+  return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Not found</title>
+    <title>Not found</title>${card}
     <style>
       body { font: 16px/1.6 ui-sans-serif, system-ui, sans-serif; margin: 20vh auto; max-width: 32rem;
              padding: 0 1.5rem; color: #2b3133; background: #ecf2f3; }
@@ -170,9 +207,10 @@ const NOT_FOUND_HTML = `<!doctype html>
   </body>
 </html>
 `;
+}
 
 export function hostiNotFound(options: ServeOptions = {}): Response {
-  return new Response(NOT_FOUND_HTML, {
+  return new Response(notFoundHtml(options.notFoundCardBaseUrl), {
     status: 404,
     headers: bundleHeaders({ "Content-Type": "text/html; charset=utf-8" }, options),
   });

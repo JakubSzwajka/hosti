@@ -11,14 +11,18 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers({ host: "internal.invalid:3000" }),
 }));
 
-const { navigate, push, serve, setSharing, shareSlugOf, unlock } = await import("./api");
+const { navigate, push, rotateSharing, serve, setSharing, shareSlugOf, unlock } = await import(
+  "./api"
+);
 const { createPushToken } = await import("./support");
-const { tarFixture } = await import("./test-fixtures");
+const { metaTags: tags, tarFixture } = await import("./test-fixtures");
 const { generateMetadata: rootMetadata } = await import("@/app/layout");
 const { generateMetadata: loginMetadata } = await import("@/app/login/page");
 
 const SECRET_TITLE = "Quarterly layoffs plan";
 const BASE = "https://hosti.example.test";
+const PRIVATE_TITLE = "Prywatna strona na Hosti";
+const PRIVATE_IMAGE = `${BASE}/og/hosti-private.png`;
 const BOT = {
   accept: "*/*",
   "user-agent": "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
@@ -26,14 +30,6 @@ const BOT = {
 
 let dataDir: string;
 let token: string;
-
-function tags(html: string): Map<string, string> {
-  const found = new Map<string, string>();
-  for (const match of html.matchAll(/<meta\s+(property|name)="([^"]+)"\s+content="([^"]*)"/g)) {
-    if (match[2] !== undefined && match[3] !== undefined) found.set(match[2], match[3]);
-  }
-  return found;
-}
 
 async function pinnedLink(slug: string): Promise<string> {
   const pushed = await push(token, slug, await tarFixture("multi-page"), { title: SECRET_TITLE });
@@ -60,11 +56,15 @@ describe("the pin gate's link card", () => {
     const html = await response.text();
     const meta = tags(html);
 
-    expect(meta.get("og:title")).toBe("Protected Hosti link");
-    expect(meta.get("og:description")).toMatch(/protected by a pin/);
-    expect(meta.get("og:image")).toBe(`${BASE}/opengraph-image.png`);
+    expect(meta.get("og:title")).toBe(PRIVATE_TITLE);
+    expect(meta.get("og:description")).toMatch(/prywatna.*PIN/);
+    expect(meta.get("og:image")).toBe(PRIVATE_IMAGE);
     expect(meta.get("og:url")).toBe(`${BASE}/v/${link}/`);
     expect(meta.get("twitter:card")).toBe("summary_large_image");
+    expect(meta.get("twitter:image")).toBe(PRIVATE_IMAGE);
+    for (const text of [meta.get("og:title"), meta.get("og:description")]) {
+      expect(text).not.toContain(link);
+    }
     expect(html).toContain('<link rel="icon" href="/icon.svg"');
     expect(html).toContain('<meta name="robots" content="noindex, nofollow" />');
     expect(html).toContain("<title>Protected link</title>");
@@ -79,7 +79,19 @@ describe("the pin gate's link card", () => {
       "user-agent": "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
     });
     expect(bot.status).toBe(200);
-    expect(tags(await bot.text()).get("og:title")).toBe("Protected Hosti link");
+    const card = await bot.text();
+    expect(tags(card).get("og:title")).toBe(PRIVATE_TITLE);
+    expect(tags(card).get("og:image")).toBe(PRIVATE_IMAGE);
+    for (const leak of [
+      SECRET_TITLE,
+      "Squad 2026",
+      "index.html",
+      "chart.js",
+      "athletes",
+      "2026-q3",
+    ]) {
+      expect(card).not.toContain(leak);
+    }
 
     const plain = await serve(`/v/${link}/`, { accept: "*/*", "user-agent": "curl/8.0" });
     expect(plain.status).toBe(404);
@@ -94,7 +106,7 @@ describe("a link-preview bot at a gate", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toMatch(/text\/html/);
     const body = await response.text();
-    expect(tags(body).get("og:title")).toBe("Protected Hosti link");
+    expect(tags(body).get("og:title")).toBe(PRIVATE_TITLE);
     expect(body).not.toContain(asset.trim());
     expect(body).not.toContain(SECRET_TITLE);
   });
@@ -119,6 +131,33 @@ describe("a link-preview bot at a gate", () => {
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe(`/v/${link}/?pin=wrong`);
     expect(response.headers.get("set-cookie")).toBeNull();
+  });
+});
+
+describe("the card on a link that answers nothing", () => {
+  it("is the same generic card for an unknown, private or rotated-away link", async () => {
+    await push(token, "card-gone-private", await tarFixture("multi-page"), { title: SECRET_TITLE });
+    const privateLink = await shareSlugOf(
+      await setSharing(token, "card-gone-private", { mode: "private" }),
+    );
+    await push(token, "card-gone-rotated", await tarFixture("multi-page"), { title: SECRET_TITLE });
+    const rotatedAway = await shareSlugOf(
+      await setSharing(token, "card-gone-rotated", { mode: "link" }),
+    );
+    expect((await rotateSharing(token, "card-gone-rotated")).status).toBe(200);
+
+    const unknown = await (await serve("/v/never-pushed-at-all/", BOT)).text();
+    const meta = tags(unknown);
+    expect(meta.get("og:title")).toBe("Strona niedostępna");
+    expect(meta.get("og:image")).toBe(PRIVATE_IMAGE);
+    expect(meta.get("twitter:card")).toBe("summary_large_image");
+    expect(unknown).not.toContain("never-pushed-at-all");
+
+    for (const link of [privateLink, rotatedAway]) {
+      const response = await serve(`/v/${link}/`, BOT);
+      expect(response.status).toBe(404);
+      expect(await response.text()).toBe(unknown);
+    }
   });
 });
 
