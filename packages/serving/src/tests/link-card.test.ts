@@ -73,4 +73,27 @@ describe("withDefaultLinkCard", () => {
       "<html><head><title>Caf&eacute; &copy; &frac12; &#x1F600; &#8212; &#150; &bogus;</title></head></html>";
     expect(cardTitle(html)).toBe("Café © ½ 😀 — – &amp;bogus;");
   });
+
+  it.each([
+    [
+      "a declaration with a quote",
+      '<!DOCTYPE html SYSTEM "a>b"><html><head><title>T</title></head></html>',
+    ],
+    [
+      "an & in a meta property",
+      '<html><head><meta property="og&#58;title" content="Own"><title>T</title></head></html>',
+    ],
+    [
+      "an & in a meta name",
+      "<html><head><meta name='og:title&amp;' content='Own'><title>T</title></head></html>",
+    ],
+    ["a comment with --!>", "<html><!-- a --!> <head> --><head><title>T</title></head></html>"],
+    [
+      "a script holding <!--",
+      "<html><head><script><!-- x = 1;</script><title>T</title></head></html>",
+    ],
+  ])("serves a document with %s byte-identical", (_case, html) => {
+    const bytes = Buffer.from(html);
+    expect(Buffer.from(withDefaultLinkCard(bytes, INPUT) ?? bytes)).toEqual(bytes);
+  });
 });

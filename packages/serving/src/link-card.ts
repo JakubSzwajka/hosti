@@ -111,11 +111,12 @@ function decodeCharacterReferences(text: string): string {
   );
 }
 
-function isOwnCard(tag: HtmlTag): boolean {
+function mayBeOwnCard(tag: HtmlTag): boolean {
   if (tag.kind !== "start" || tag.name !== "meta") return false;
-  return ["property", "name"].some((key) =>
-    OWN_CARD_PROPERTIES.has((tag.attributes.get(key) ?? "").trim().toLowerCase()),
-  );
+  return ["property", "name"].some((key) => {
+    const value = (tag.attributes.get(key) ?? "").trim().toLowerCase();
+    return value.includes("&") || OWN_CARD_PROPERTIES.has(value);
+  });
 }
 
 type CardSlot = { headEnd: number; title: { start: number; end: number } | null };
@@ -126,7 +127,7 @@ function findCardSlot(text: string): CardSlot | null {
   let titleStart = -1;
   let title: CardSlot["title"] = null;
   for (const token of htmlTokens(text)) {
-    if (token.kind === "malformed" || isOwnCard(token)) return null;
+    if (token.kind === "malformed" || mayBeOwnCard(token)) return null;
     if (token.kind === "start" && token.name === "head" && headEnd === -1) headEnd = token.end;
     if (token.kind === "start" && token.name === "title" && inHead && titleStart === -1) {
       titleStart = token.end;

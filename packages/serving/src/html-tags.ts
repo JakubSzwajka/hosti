@@ -82,7 +82,8 @@ function commentEnd(text: string, lt: number): number {
   if (text.startsWith(">", lt + 4)) return lt + 5;
   if (text.startsWith("->", lt + 4)) return lt + 6;
   const close = text.indexOf("-->", lt + 4);
-  return close === -1 ? -1 : close + 3;
+  if (close === -1 || text.slice(lt + 4, close).includes("--!")) return -1;
+  return close + 3;
 }
 
 export function* htmlTokens(text: string): Generator<HtmlToken> {
@@ -107,7 +108,8 @@ export function* htmlTokens(text: string): Generator<HtmlToken> {
     if (!isTag) {
       if (next === "!" || next === "?" || next === "/") {
         const close = text.indexOf(">", lt);
-        if (close === -1) {
+        const quoted = next === "!" && /["']/.test(text.slice(lt, close));
+        if (close === -1 || quoted) {
           yield { kind: "malformed" };
           return;
         }
@@ -128,7 +130,8 @@ export function* htmlTokens(text: string): Generator<HtmlToken> {
 
     if (tag.kind === "start" && RAW_TEXT.has(tag.name)) {
       const close = rawTextEnd(lower, tag.name, at);
-      if (close === -1) {
+      const escapedScript = tag.name === "script" && lower.slice(at, close).includes("<!--");
+      if (close === -1 || escapedScript) {
         yield { kind: "malformed" };
         return;
       }
