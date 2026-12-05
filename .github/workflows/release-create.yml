@@ -1,49 +1,39 @@
 name: Create release
 
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       bump:
-        description: Which part of the version to increment
+        description: Version increment for a new release
         type: choice
         options: [patch, minor, major]
         default: patch
       dry_run:
-        description: Print the next version and commits; build, tag and deploy nothing
+        description: Select and report a release without side effects
         type: boolean
         default: false
       redeploy:
-        description: "Existing vX.Y.Z to deploy again (rollback). Skips build and tag."
+        description: Existing vX.Y.Z to redeploy without retagging
         type: string
         default: ""
-      notify:
-        description: Post the deployment result to Slack
+      allow_destructive:
+        description: Allow a plan that deletes or replaces resources
         type: boolean
-        default: true
+        default: false
 
 concurrency:
-  group: ${{ github.event.repository.name }}-release
+  group: hosti-release
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 env:
-  # The name: of the PR/main CI workflow. A release needs a green run of it on the same commit.
-  CI_WORKFLOW: CI # per-project: the name: of the PR/main CI workflow; "" turns the gate off
-  DOCKERFILE: apps/web/Dockerfile # per-project
-  # Not DOCKER_CONTEXT: Docker reads that name as its context selector.
-  BUILD_CONTEXT: . # per-project
-  # The CLI install URL releases/latest/download/hosti-cli.tgz must keep pointing at a cli-v* release.
-  RELEASE_MARK_LATEST: "false" # per-project
-  HEALTH_PATH: /api/health # per-project: must return JSON with a "commit" field
-  # Extra build args, one KEY=value per line, e.g. VITE_API_URL=/api. Keep secrets out of here.
-  EXTRA_BUILD_ARGS: "" # per-project
-  LANDING_DOCKERFILE: landing/Dockerfile
-  LANDING_CONTEXT: landing
-  LANDING_HEALTH_PATH: /healthz
-  LANDING_URL: https://hosti.kubaszwajka.com
-  LANDING_DEPLOY_HOST: hosti.kubaszwajka.com
+  RELEASE_MARK_LATEST: "false"
 
 defaults:
   run:
@@ -51,263 +41,197 @@ defaults:
 
 jobs:
   build-and-tag:
-    if: inputs.redeploy == ''
-    runs-on: ubuntu-24.04 # public repo: GitHub-hosted minutes are free
-    timeout-minutes: 30
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && vars.HOSTI_AUTO_RELEASE_ENABLED == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
-      actions: read # the CI gate lists workflow runs
+      actions: read
       contents: write
       packages: write
     outputs:
+      skip: ${{ steps.target.outputs.skip }}
+      controller_sha: ${{ steps.target.outputs.controller_sha }}
+      sha: ${{ steps.version.outputs.sha }}
+      sha12: ${{ steps.version.outputs.sha12 }}
       version: ${{ steps.version.outputs.version }}
+      image: ${{ steps.images.outputs.image }}
+      landing_image: ${{ steps.images.outputs.landing_image }}
+      redeploy: ${{ steps.target.outputs.redeploy }}
+      dry_run: ${{ steps.target.outputs.dry_run }}
+      allow_destructive: ${{ steps.target.outputs.allow_destructive }}
     steps:
-      # Fail here, before any tag exists, when the deploy step would fail for a missing name.
-      - name: Preflight
-        env:
-          DOKPLOY_BASE_URL: ${{ vars.DOKPLOY_BASE_URL }}
-          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
-          DOKPLOY_APPLICATION_ID: ${{ vars.DOKPLOY_APPLICATION_ID }}
-          APP_URL: ${{ vars.APP_URL }}
-        run: |
-          missing=0
-          for name in DOKPLOY_BASE_URL DOKPLOY_API_KEY DOKPLOY_APPLICATION_ID APP_URL; do
-            if [ -z "${!name}" ]; then echo "Missing or empty: ${name}" >&2; missing=1; fi
-          done
-          # An empty KEY= overrides the Dockerfile default. Warn by name, never print a value.
-          while IFS= read -r line || [ -n "$line" ]; do
-            line="${line%$'\r'}"
-            case "$line" in *=*) ;; *) continue ;; esac
-            [ -z "${line#*=}" ] || continue
-            key="${line%%=*}"
-            key="${key#"${key%%[![:space:]]*}"}"
-            [ -n "$key" ] || continue
-            echo "::warning::Build arg ${key} is empty; it overrides the Dockerfile default."
-          done <<< "$EXTRA_BUILD_ARGS"
-          [ "$missing" = 0 ] || { echo "Set the names above under Settings > Secrets and variables > Actions, then run again." >&2; exit 1; }
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: main
           fetch-depth: 0
           persist-credentials: false
-      # The free plan has no required checks, so the release enforces green CI here.
-      - name: CI gate
+      - name: Select current main target
+        id: target
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
+          REDEPLOY: ${{ inputs.redeploy }}
           DRY_RUN: ${{ inputs.dry_run }}
-        run: |
-          if [ -z "$CI_WORKFLOW" ]; then
-            echo "::warning::CI gate is off"
-            echo "CI gate: off" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          sha12="${GITHUB_SHA:0:12}"
-          # The default shell is bash -eo pipefail: guard each lookup so a dry run still reports.
-          msg=""; run=""
-          if ! runs_json="$(gh api "repos/${GH_REPO}/actions/runs?head_sha=${GITHUB_SHA}&event=push&per_page=100")"; then
-            msg="Could not list CI runs for ${sha12}: gh api failed."
-          elif ! run="$(jq -c --arg n "$CI_WORKFLOW" '[.workflow_runs[] | select(.name == $n)] | sort_by(.created_at) | last // empty' <<< "$runs_json" 2>/dev/null)"; then
-            msg="Could not read the CI runs for ${sha12}: the API reply is not the expected JSON."
-          fi
-          if [ -n "$msg" ]; then :
-          elif [ -z "$run" ]; then
-            msg="No \"${CI_WORKFLOW}\" run found for ${sha12}. Push to main first and wait for it to pass."
-          elif [ "$(jq -r '.status' <<< "$run")" != completed ]; then
-            msg="CI is still running on ${sha12}; wait and run again."
-          elif [ "$(jq -r '.conclusion' <<< "$run")" != success ]; then
-            msg="CI did not pass on ${sha12} ($(jq -r '.conclusion' <<< "$run")): $(jq -r '.html_url' <<< "$run")"
-          fi
-          if [ -z "$msg" ]; then
-            echo "CI gate: \"${CI_WORKFLOW}\" passed on ${sha12}."
-            [ "$DRY_RUN" != "true" ] || echo "CI gate: \"${CI_WORKFLOW}\" passed on ${sha12}." >> "$GITHUB_STEP_SUMMARY"
-          elif [ "$DRY_RUN" = "true" ]; then
-            echo "::warning::CI gate would fail: ${msg}"
-            echo "CI gate would fail: ${msg}" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "CI gate: ${msg}" >&2; exit 1
-          fi
-      - name: Next version
+          ALLOW_DESTRUCTIVE: ${{ inputs.allow_destructive }}
+        run: bash scripts/release-target.sh
+      - name: Verify newest green CI
+        if: steps.target.outputs.skip != 'true' && inputs.redeploy == ''
+        env:
+          SHA: ${{ steps.target.outputs.sha }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release-ci-gate.sh
+      - name: Select release version
         id: version
+        if: steps.target.outputs.skip != 'true'
         env:
-          BUMP: ${{ inputs.bump }}
-          DRY_RUN: ${{ inputs.dry_run }}
-        run: |
-          [ "$GITHUB_REF" = refs/heads/main ] || { echo "Run this workflow on main." >&2; exit 1; }
-          prev="$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)"
-          IFS=. read -r major minor patch <<< "${prev:-v0.0.0}"
-          major="${major#v}"
-          case "$BUMP" in
-            major) next="v$((major + 1)).0.0" ;;
-            minor) next="v${major}.$((minor + 1)).0" ;;
-            *) next="v${major}.${minor}.$((patch + 1))" ;;
-          esac
-          if git rev-parse -q --verify "refs/tags/${next}" >/dev/null; then
-            echo "Tag ${next} already exists." >&2; exit 1
-          fi
-          { echo "version=${next}"; echo "image=ghcr.io/${GITHUB_REPOSITORY,,}"; echo "sha12=${GITHUB_SHA:0:12}"; } >> "$GITHUB_OUTPUT"
-          if [ "$DRY_RUN" = "true" ]; then
-            { echo "Dry run: ${prev:-none} -> ${next}. Nothing built, tagged or deployed."; echo
-              git log --no-merges --pretty='- %s' ${prev:+"${prev}..HEAD"}; } | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
-      - if: ${{ !inputs.dry_run }}
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - if: ${{ !inputs.dry_run }}
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      # Build before tag: a failed build never leaves a tag or release behind.
-      - if: ${{ !inputs.dry_run }}
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: ${{ env.BUILD_CONTEXT }}
-          file: ${{ env.DOCKERFILE }}
-          push: true
-          build-args: |
-            APP_COMMIT=${{ github.sha }}
-            ${{ env.EXTRA_BUILD_ARGS }}
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          cache-from: type=gha,scope=release
-          cache-to: type=gha,mode=max,scope=release
-          tags: |
-            ${{ steps.version.outputs.image }}:prod-sha-${{ steps.version.outputs.sha12 }}
-            ${{ steps.version.outputs.image }}:${{ steps.version.outputs.version }}
-            ${{ steps.version.outputs.image }}:latest
-      # Build before tagging so a landing build failure leaves no release.
-      - if: ${{ !inputs.dry_run }}
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: ${{ env.LANDING_CONTEXT }}
-          file: ${{ env.LANDING_DOCKERFILE }}
-          push: true
-          build-args: APP_COMMIT=${{ github.sha }}
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          cache-from: type=gha,scope=landing
-          cache-to: type=gha,mode=max,scope=landing
-          tags: |
-            ${{ steps.version.outputs.image }}:landing-prod-sha-${{ steps.version.outputs.sha12 }}
-            ${{ steps.version.outputs.image }}:landing-${{ steps.version.outputs.version }}
-      # The tag and the release are made on the server at this commit. No git push, no stored credentials.
-      - name: Tag and publish the GitHub Release
-        if: ${{ !inputs.dry_run }}
+          SHA: ${{ steps.target.outputs.sha }}
+          BUMP: ${{ inputs.bump || 'patch' }}
+          REDEPLOY: ${{ inputs.redeploy }}
+        run: bash scripts/release-version.sh
+      - name: Select immutable images
+        id: images
+        if: steps.target.outputs.skip != 'true'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
+          SHA: ${{ steps.version.outputs.sha }}
+          SHA12: ${{ steps.version.outputs.sha12 }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes --latest="$RELEASE_MARK_LATEST"
+          printf 'image=ghcr.io/%s:prod-sha-%s\n' "${GITHUB_REPOSITORY,,}" "$SHA12" >> "$GITHUB_OUTPUT"
+          printf 'landing_image=ghcr.io/%s:landing-%s\n' "${GITHUB_REPOSITORY,,}" "$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Report dry run
+        if: inputs.dry_run
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          SHA: ${{ steps.version.outputs.sha }}
+        run: printf 'Selected %s at %s. No images, release or production resources changed.\n' "$VERSION" "$SHA" >> "$GITHUB_STEP_SUMMARY"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+        if: steps.target.outputs.skip != 'true' && !inputs.dry_run
+      - name: Retag CI images and create GitHub release
+        if: steps.target.outputs.skip != 'true' && !inputs.dry_run && inputs.redeploy == ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          SHA: ${{ steps.version.outputs.sha }}
+          SHA12: ${{ steps.version.outputs.sha12 }}
+          IMAGE: ${{ steps.images.outputs.image }}
+          LANDING_IMAGE: ${{ steps.images.outputs.landing_image }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin >/dev/null
+          bash scripts/release-image.sh
+          gh release create "$VERSION" --repo "$GH_REPO" --target "$SHA" --title "$VERSION" --generate-notes --latest="$RELEASE_MARK_LATEST"
+      - name: Verify redeploy images
+        if: steps.target.outputs.skip != 'true' && !inputs.dry_run && inputs.redeploy != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          SHA: ${{ steps.version.outputs.sha }}
+          SHA12: ${{ steps.version.outputs.sha12 }}
+          REDEPLOY: ${{ inputs.redeploy }}
+          IMAGE: ${{ steps.images.outputs.image }}
+          LANDING_IMAGE: ${{ steps.images.outputs.landing_image }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin >/dev/null
+          bash scripts/release-image.sh
 
   deploy:
     needs: build-and-tag
-    if: ${{ !cancelled() && !inputs.dry_run && vars.HOSTI_DEPLOY_TARGET != 'alchemy' && (needs.build-and-tag.result == 'success' || inputs.redeploy != '') }}
-    runs-on: ubuntu-24.04 # public repo: GitHub-hosted minutes are free
-    timeout-minutes: 20
+    if: needs.build-and-tag.result == 'success' && needs.build-and-tag.outputs.skip != 'true' && needs.build-and-tag.outputs.dry_run != 'true'
+    runs-on: ubuntu-24.04
+    environment: prod
+    timeout-minutes: 95
     permissions:
       contents: read
-      packages: read # the image check below reads GHCR
+      packages: read
+    env:
+      VERSION: ${{ needs.build-and-tag.outputs.version }}
+      SHA: ${{ needs.build-and-tag.outputs.sha }}
+      SHA12: ${{ needs.build-and-tag.outputs.sha12 }}
+      IMAGE: ${{ needs.build-and-tag.outputs.image }}
+      LANDING_IMAGE: ${{ needs.build-and-tag.outputs.landing_image }}
+      HOSTI_IMAGE: ${{ needs.build-and-tag.outputs.image }}
+      REDEPLOY: ${{ needs.build-and-tag.outputs.redeploy }}
+      DRY_RUN: ${{ needs.build-and-tag.outputs.dry_run }}
+      ALLOW_DESTRUCTIVE: ${{ needs.build-and-tag.outputs.allow_destructive }}
+      RELEASE_PROFILE: auto
+      APP_URL: https://hosti-private.kubaszwajka.com
+      LANDING_URL: https://hosti.kubaszwajka.com
+      LANDING_HOST: hosti.kubaszwajka.com
+      LANDING_VERSION: ${{ needs.build-and-tag.outputs.version }}
     steps:
-      # A redeploy skips build-and-tag, so this job checks the names itself.
-      - name: Preflight
-        env:
-          DOKPLOY_BASE_URL: ${{ vars.DOKPLOY_BASE_URL }}
-          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
-          DOKPLOY_APPLICATION_ID: ${{ vars.DOKPLOY_APPLICATION_ID }}
-          APP_URL: ${{ vars.APP_URL }}
-        run: |
-          missing=0
-          for name in DOKPLOY_BASE_URL DOKPLOY_API_KEY DOKPLOY_APPLICATION_ID APP_URL; do
-            if [ -z "${!name}" ]; then echo "Missing or empty: ${name}" >&2; missing=1; fi
-          done
-          [ "$missing" = 0 ] || { echo "Set the names above under Settings > Secrets and variables > Actions, then run again." >&2; exit 1; }
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        timeout-minutes: 1
         with:
+          ref: ${{ needs.build-and-tag.outputs.controller_sha }}
           fetch-depth: 0
-          filter: blob:none
           persist-credentials: false
-      - name: Resolve version to commit
-        env:
-          VERSION: ${{ inputs.redeploy || needs.build-and-tag.outputs.version }}
-        run: |
-          [ "$GITHUB_REF" = refs/heads/main ] || { echo "Run this workflow on main." >&2; exit 1; }
-          case "$VERSION" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "Not a vX.Y.Z tag: '${VERSION}'" >&2; exit 1 ;; esac
-          sha="$(git rev-parse -q --verify "refs/tags/${VERSION}^{commit}")" || { echo "Tag ${VERSION} does not exist." >&2; exit 1; }
-          git merge-base --is-ancestor "$sha" HEAD || { echo "${VERSION} is not on main." >&2; exit 1; }
-          { echo "VERSION=${VERSION}"; echo "SHA12=${sha:0:12}"
-            echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:prod-sha-${sha:0:12}"
-            echo "LANDING_IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:landing-prod-sha-${sha:0:12}"; } >> "$GITHUB_ENV"
-      # A redeploy of an old tag may have no landing image. Check both before the app deploy and the landing command.
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      - name: Install Bun
+        timeout-minutes: 1
+        uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Check release images exist
+          bun-version: 1.4.4
+      - name: Install Hosti stack dependencies
+        timeout-minutes: 2
+        working-directory: alchemy/hosti
+        run: bun install --frozen-lockfile
+      - name: Install landing stack dependencies
+        timeout-minutes: 2
+        working-directory: alchemy/landing
+        run: bun install --frozen-lockfile
+      - name: Install age
+        timeout-minutes: 2
         run: |
-          for image in "$IMAGE" "$LANDING_IMAGE"; do
-            docker manifest inspect "$image" >/dev/null || {
-              echo "Required immutable image is missing: $image" >&2
-              exit 1
-            }
-          done
-      - name: Deploy app to Dokploy
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+        timeout-minutes: 1
+      - name: Log in to GHCR
+        timeout-minutes: 1
         env:
-          DOKPLOY_BASE_URL: ${{ vars.DOKPLOY_BASE_URL }}
-          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
-          APP_ID: ${{ vars.DOKPLOY_APPLICATION_ID }}
-        run: |
-          post() {
-            curl -fsS -X POST "${DOKPLOY_BASE_URL%/}/api/$1" -d "$2" \
-              -H "x-api-key: ${DOKPLOY_API_KEY}" -H 'content-type: application/json' >/dev/null
-          }
-          post application.update "$(jq -nc --arg id "$APP_ID" --arg img "$IMAGE" '{applicationId: $id, dockerImage: $img}')"
-          post application.deploy "$(jq -nc --arg id "$APP_ID" --arg t "${VERSION} (prod-sha-${SHA12})" '{applicationId: $id, title: $t}')"
-      # The old container still answers 200 during rollout, so health must match the new commit.
-      - name: Wait for the new commit on health
-        timeout-minutes: 12
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin >/dev/null
+      - name: Connect private deploy network
+        timeout-minutes: 2
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci-deploy
+      - name: Hydrate private SSH and Docker access
+        timeout-minutes: 1
         env:
-          URL: ${{ vars.APP_URL }}
-        run: |
-          bash scripts/wait-public-health.sh "${URL%/}${HEALTH_PATH}" "$SHA12"
-      # Landing is not deployed here. The operator runs the Alchemy stack on omarchy after the app is healthy.
-      - name: Print the landing deploy command
-        run: |
-          {
-            echo "### Deploy landing ${VERSION} from omarchy"
-            echo
-            echo "This workflow built the landing image but did not deploy it. On omarchy, run:"
-            echo
-            echo '```'
-            echo "alchemy/landing/deploy.sh deploy ${VERSION} ${LANDING_DEPLOY_HOST}"
-            echo '```'
-            echo
-            echo "Then check that ${LANDING_URL%/}${LANDING_HEALTH_PATH} serves commit ${SHA12}."
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-      # The tag already exists when a deploy fails. Print the exact way back.
-      - name: Print the rollback command
-        if: failure()
-        continue-on-error: true
-        run: |
-          [ -n "${VERSION:-}" ] || exit 0
-          git rev-parse -q --verify "refs/tags/${VERSION}" >/dev/null || exit 0
-          prev="$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | awk -v v="$VERSION" 'f { print; exit } $0 == v { f = 1 }')"
-          {
-            echo "### Deploy of ${VERSION} failed. The tag and release still exist."
-            echo
-            if [ -n "$prev" ]; then
-              echo "Roll back to the previous release:"
-              echo
-              echo '```'
-              echo "gh workflow run \"Create release\" -f redeploy=${prev}"
-              echo '```'
-            else
-              echo "There is no earlier release to roll back to."
-            fi
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Notify Slack
-        if: ${{ always() && github.ref == 'refs/heads/main' && inputs.notify }}
-        continue-on-error: true
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_MANAGER_SSH: ${{ secrets.DEPLOY_MANAGER_SSH }}
+          DEPLOY_WORKER_SSH: ${{ secrets.DEPLOY_WORKER_SSH }}
+        run: bash scripts/release-connect.sh
+      - name: Hydrate Alchemy Docker contexts
+        timeout-minutes: 2
         env:
-          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
-        run: |
-          msg="${{ github.repository }} ${{ github.ref_name }} deploy: ${{ job.status }} — ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          jq -n --arg c C0CN3MPU3J4 --arg t "$msg" '{channel:$c,text:$t}' | curl -sf -X POST https://slack.com/api/chat.postMessage -H "Authorization: Bearer $SLACK_BOT_TOKEN" -H 'Content-Type: application/json; charset=utf-8' --data-binary @- | jq -e .ok
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          HOSTI_NODE_ID: ${{ secrets.HOSTI_NODE_ID }}
+          HOSTI_RUNTIME_ENV: ${{ secrets.HOSTI_RUNTIME_ENV }}
+        run: bash scripts/deploy-contexts.sh
+      - name: Deploy app and landing
+        timeout-minutes: 50
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          HOSTI_NODE_ID: ${{ secrets.HOSTI_NODE_ID }}
+          HOSTI_RUNTIME_ENV: ${{ secrets.HOSTI_RUNTIME_ENV }}
+          DOKPLOY_HOSTI_SERVICE: ${{ secrets.DOKPLOY_HOSTI_SERVICE }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+        run: exec bash scripts/release-deploy.sh
+      - name: Recover interrupted release
+        if: (failure() || cancelled()) && needs.build-and-tag.outputs.dry_run != 'true'
+        timeout-minutes: 30
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          HOSTI_NODE_ID: ${{ secrets.HOSTI_NODE_ID }}
+          HOSTI_RUNTIME_ENV: ${{ secrets.HOSTI_RUNTIME_ENV }}
+        run: exec bash scripts/release-recover.sh

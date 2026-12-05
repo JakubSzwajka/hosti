@@ -16,6 +16,17 @@ const LandingVersion = Config.schema(
   "LANDING_VERSION",
 );
 const LandingHost = Config.Literals([PROD_HOST, NEXT_HOST], "LANDING_HOST");
+const LandingImage = (version: string) =>
+  Config.schema(
+    Schema.String.check(
+      Schema.isPattern(
+        new RegExp(
+          `^ghcr\\.io/jakubszwajka/hosti(?::landing-${version.replaceAll(".", "\\.")}(?:@sha256:[0-9a-f]{64})?|@sha256:[0-9a-f]{64})$`,
+        ),
+      ),
+    ),
+    "LANDING_IMAGE",
+  ).pipe(Config.withDefault(`ghcr.io/jakubszwajka/hosti:landing-${version}`));
 
 const state = Layer.unwrap(
   Effect.map(Stage, (stage) => (stage === "prod" ? Cloudflare.state() : Alchemy.localState())),
@@ -30,7 +41,7 @@ export default Alchemy.Stack(
   Effect.gen(function* () {
     const version = yield* LandingVersion;
     const host = yield* LandingHost;
-    const image = `ghcr.io/jakubszwajka/hosti:landing-${version}`;
+    const image = yield* LandingImage(version);
 
     const manager = yield* Docker.Context("hetzner-manager", {
       name: "hosti-landing-hetzner-manager",

@@ -5,8 +5,8 @@ Push tokens and owner cookies do not unlock MCP. Existing API and CLI routes do 
 
 ## Runtime configuration
 
-Set these values in the Dokploy Hosti application's environment.
-The `web.environment` block in `docker-compose.yml` forwards them into the container.
+Set these values in the GitHub `prod` environment secret `HOSTI_RUNTIME_ENV` for the Alchemy Hosti stack.
+For local Compose runs, `web.environment` in `docker-compose.yml` forwards them into the container.
 
 | Variable | Value |
 | --- | --- |
