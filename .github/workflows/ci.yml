@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -43,6 +43,11 @@ jobs:
         env:
           CHECK_BASE: ${{ github.event.pull_request.base.sha }}
         run: node scripts/ci/check.mjs test "$CHECK_BASE"
+      - name: Build affected web app
+        if: github.event_name == 'pull_request'
+        env:
+          CHECK_BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/ci/check.mjs build "$CHECK_BASE"
 
   image:
     needs: [check, secrets]

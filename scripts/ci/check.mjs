@@ -2,8 +2,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 
 const phase = process.argv[2];
-if (!["check", "test"].includes(phase))
-  throw new Error("usage: node scripts/ci/check.mjs <check|test>");
+if (!["check", "test", "build"].includes(phase))
+  throw new Error("usage: node scripts/ci/check.mjs <check|test|build> [base-sha]");
 
 const base = process.argv[3];
 const diff = base
@@ -20,7 +20,7 @@ const workspacesChanged = changed?.some((file) => workspace.test(file)) ?? false
 const sourceChanged = changed?.some((file) => !documentation(file)) ?? true;
 const filter = `--filter=...[${base}]`;
 const affectedPaths = changed?.some((file) => file.startsWith("landing/")) ? ["landing"] : [];
-if (!full && workspacesChanged && phase === "check") {
+if (!full && workspacesChanged && phase !== "test") {
   const result = spawnSync("pnpm", ["exec", "turbo", "ls", filter, "--output=json"], {
     encoding: "utf8",
     env: { ...process.env, TURBO_TELEMETRY_DISABLED: "1" },
@@ -62,6 +62,9 @@ if (full) {
     run("exec", "turbo", "run", "typecheck", filter);
     run("check:deps");
   }
+} else if (phase === "build") {
+  if (affectedPaths.includes("apps/web")) run("build");
+  else console.log("ci: build skipped, web unaffected");
 } else if (sourceChanged) {
   run("exec", "node", "--test", "tests/**/*.test.mjs");
   if (workspacesChanged) run("exec", "turbo", "run", "test", filter);

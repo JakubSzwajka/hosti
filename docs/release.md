@@ -2,8 +2,9 @@
 
 This page documents the maintainer's own release pipeline. Self-hosters do not need it.
 
-A merge to `main` ships nothing. CI checks and tests it, and that is all. Prod
-changes only when someone runs **Create release** in GitHub Actions. This is
+A merge to `main` runs full checks and tests, then publishes smoke-tested app
+and landing images as `prod-sha-<12>` and `landing-prod-sha-<12>`. It does not
+deploy. Prod changes only when someone runs **Create release** in GitHub Actions. This is
 the operator's gated release profile. The workflow follows the infra CI standard
 (`docs/ci/README.md` in the infra repo). Hosti's allowed deviations are the
 second image, landing, and the release on GitHub-hosted runners (a public repo).
@@ -20,7 +21,7 @@ CLI release that uses `hosti pull`. The CLI cannot restore revisions until the
 server route is available.
 
 ```text
-merge to main ──> CI only (static, test, image, landing, secrets). No push, no deploy.
+merge to main -> CI (check, secrets, image) -> push prod-sha images. No deploy.
 
 Create release (dispatch on main)   inputs: bump, dry_run, redeploy, notify
   │
@@ -50,7 +51,8 @@ release behind. The tag is made on the server by `gh release create --target`,
 with no `git push`. Both jobs run on GitHub-hosted `ubuntu-24.04`: hosti is a public repo, so those
 minutes are free, and a public repo should not use a self-hosted runner. The image
 build reads and writes the Docker layer cache in the Actions cache service
-(`scope=release` for the app, `scope=landing` for landing). CI only reads it.
+(`scope=release` for the app, `scope=landing` for landing). Main CI reads and
+writes the same scopes. PRs build no images and write no caches.
 Runs share one concurrency group, `hosti-release`. A second run waits and is
 never cancelled.
 

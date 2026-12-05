@@ -55,11 +55,12 @@ import { appendFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");
+if (args.includes(process.env.FAIL_COMMAND)) process.exit(7);
 if (args[0] === "exec" && args[1] === "turbo" && args[2] === "ls") {
   const result = spawnSync(process.execPath, [${JSON.stringify(turbo)}, ...args.slice(2)], { stdio: "inherit" });
   process.exit(result.status ?? 1);
 }
-process.exit(args.includes(process.env.FAIL_COMMAND) ? 7 : 0);
+process.exit(0);
 `,
   );
   chmodSync(path.join(cwd, "bin/pnpm"), 0o755);
@@ -104,7 +105,7 @@ test("shared changes check dependents and test only the affected graph", (t) => 
   ]);
 });
 
-test("global inputs run the complete check and test commands", (t) => {
+test("global inputs run the complete check, test and build commands", (t) => {
   const repo = fixture(t);
   for (const file of [
     "pnpm-lock.yaml",
@@ -114,7 +115,7 @@ test("global inputs run the complete check and test commands", (t) => {
   ]) {
     repo.write(file, "changed\n");
     repo.commit([file]);
-    for (const phase of ["check", "test"]) {
+    for (const phase of ["check", "test", "build"]) {
       const result = repo.run(phase);
       assert.equal(result.status, 0, result.stderr);
       assert.deepEqual(result.calls, [[phase]]);
@@ -161,7 +162,7 @@ test("deleted Markdown checks unchanged inbound links", (t) => {
 test("missing history and main runs fall back to complete validation", (t) => {
   const repo = fixture(t);
   for (const base of ["", "0123456789abcdef0123456789abcdef01234567"]) {
-    for (const phase of ["check", "test"]) {
+    for (const phase of ["check", "test", "build"]) {
       const result = repo.run(phase, { CHECK_BASE: base });
       assert.equal(result.status, 0, result.stderr);
       assert.deepEqual(result.calls, [[phase]]);
@@ -188,6 +189,36 @@ test("deleted global inputs still force full validation", (t) => {
   repo.commit(["pnpm-workspace.yaml"]);
   assert.deepEqual(repo.run("check").calls, [["check"]]);
   assert.deepEqual(repo.run("test").calls, [["test"]]);
+});
+
+test("web dependency changes build the affected web app", (t) => {
+  const repo = fixture(t);
+  repo.write("packages/shared/src/index.ts", "export const value = 2;\n");
+  repo.commit(["packages/shared/src/index.ts"]);
+  const result = repo.run("build");
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.calls.at(-1), ["build"]);
+});
+
+test("CLI-only changes skip the web build", (t) => {
+  const repo = fixture(t);
+  repo.write("apps/cli/src/index.ts", "export const cli = true;\n");
+  repo.commit(["apps/cli/src/index.ts"]);
+  const result = repo.run("build");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.calls.length, 1);
+  assert.match(result.stdout, /build skipped, web unaffected/u);
+});
+
+test("failed affected discovery runs full validation and builds", (t) => {
+  const repo = fixture(t);
+  repo.write("apps/cli/src/index.ts", "export const cli = true;\n");
+  repo.commit(["apps/cli/src/index.ts"]);
+  for (const phase of ["check", "build"]) {
+    const result = repo.run(phase, { FAIL_COMMAND: "ls" });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(result.calls.at(-1), [phase]);
+  }
 });
 
 test("a failed check command fails the CI entry point", (t) => {
