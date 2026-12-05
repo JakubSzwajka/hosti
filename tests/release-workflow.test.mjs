@@ -125,7 +125,13 @@ describe("Alchemy release workflow", () => {
         "HOSTI_NODE_ID",
         "HOSTI_RUNTIME_ENV",
       ],
-      "bash scripts/release-deploy.sh": [
+      "exec bash scripts/release-recover.sh": [
+        "CLOUDFLARE_API_TOKEN",
+        "CLOUDFLARE_ACCOUNT_ID",
+        "HOSTI_NODE_ID",
+        "HOSTI_RUNTIME_ENV",
+      ],
+      "exec bash scripts/release-deploy.sh": [
         "CLOUDFLARE_API_TOKEN",
         "CLOUDFLARE_ACCOUNT_ID",
         "HOSTI_NODE_ID",
@@ -183,18 +189,28 @@ describe("Alchemy release workflow", () => {
     assert.match(recovery, /bash scripts\/release-image\.sh/);
   });
 
-  it("reserves the full lifecycle budget after bounded setup", () => {
+  it("reserves the full lifecycle budget after bounded setup and recovery time after it", () => {
     const deploy = workflow.slice(position("  deploy:"));
     const jobMinutes = Number(deploy.match(/^ {4}timeout-minutes: (\d+)$/m)?.[1]);
     const steps = deploy.split("\n      - ").slice(1);
     const minutes = (step) => Number(step.match(/^ {8}timeout-minutes: (\d+)$/m)?.[1]);
-    const lifecycle = steps.find((step) => step.includes("bash scripts/release-deploy.sh"));
-    const setupMinutes = steps.filter((step) => step !== lifecycle).map(minutes);
-    assert.ok(setupMinutes.every((value) => Number.isFinite(value) && value > 0));
-    assert.ok(minutes(lifecycle) >= 50);
-    assert.ok(
-      setupMinutes.reduce((total, value) => total + value, 0) + minutes(lifecycle) <= jobMinutes,
+    const lifecycle = steps.findIndex((step) =>
+      step.includes("run: exec bash scripts/release-deploy.sh"),
     );
+    const recovery = steps.findIndex((step) =>
+      step.includes("run: exec bash scripts/release-recover.sh"),
+    );
+    assert.equal(recovery, steps.length - 1);
+    assert.ok(lifecycle >= 0 && lifecycle < recovery);
+    assert.match(
+      steps[recovery],
+      /^ {8}if: \(failure\(\) \|\| cancelled\(\)\) && needs\.build-and-tag\.outputs\.dry_run != 'true'$/m,
+    );
+    const allMinutes = steps.map(minutes);
+    assert.ok(allMinutes.every((value) => Number.isFinite(value) && value > 0));
+    assert.ok(allMinutes[lifecycle] >= 50);
+    assert.ok(allMinutes[recovery] >= 30);
+    assert.ok(allMinutes.reduce((total, value) => total + value, 0) <= jobMinutes);
   });
 
   it("keeps the existing HTTP health test contract", async (t) => {

@@ -51,7 +51,12 @@ order = ('create', 'update', 'adopted', 'replace', 'delete', 'orphaned')
 expected = ', '.join(f'{counts[action]} to {action}' for action in order if action in counts) or 'no changes'
 if summary[0] != expected:
     sys.exit(2)
-if any(action in ('delete', 'replace', 'orphaned') for _, action in rows) and not allow:
+requires_approval = any(
+    action not in ('update', 'noop') if sys.argv[2] == 'alchemy/hosti'
+    else action in ('delete', 'replace', 'orphaned')
+    for _, action in rows
+)
+if requires_approval and not allow:
     sys.exit(3)
 print('Plan: ' + summary[0])
 for name, action in rows:

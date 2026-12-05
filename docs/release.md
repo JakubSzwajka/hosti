@@ -36,6 +36,32 @@ Explicit redeploy bypasses the docs-only skip. The selected release must be a re
 
 After a failed app start, the workflow rolls back to the verified live app image and still fails. Use the redeploy command for a manual rollback. The app rollback never restores a database backup.
 
+## Interrupted releases
+
+Do not cancel a running release. A cancel or a step timeout can stop it in the middle of a Swarm update.
+
+The deploy step runs the release controller with `exec`, so the controller gets the runner's `SIGINT` and `SIGTERM`. The controller then starts no new step. It writes a private phase marker immediately before the app deploy, after the app passes its gates, and immediately before the landing deploy. It marks the release `settled` after it passes or after its own rollback.
+
+The **Recover interrupted release** step runs after a failed or cancelled deploy job, except in a dry run. It waits up to 300 seconds for the release lock, so it never runs at the same time as the controller. It then acts on the last phase:
+
+| Phase | Recovery |
+| --- | --- |
+| No marker | Nothing changed in production. No action. |
+| `app` | Roll the app back in the same stack to the verified live image, then check health and smoke. |
+| `app-passed` | The app passed its gates. Landing did not change. No action. |
+| `landing` | Roll only landing back to its verified previous image. The new app stays. |
+| `settled` | The release already settled its outcome. No action. |
+
+A failed recovery fails the step and prints the manual command with the known tag:
+
+```sh
+gh workflow run release-create.yml -f redeploy=<live vX.Y.Z>
+```
+
+Use the live app tag from that output. After a landing failure, the live app tag is the new release version. If the output has no tag, read the app version from the last successful release run.
+
+The recovery step cannot run when the runner is lost or the job is killed. Then check the live app and landing health and run the redeploy command above. Recovery never restores a database backup. The rolled-back app keeps the same data volume and every write made during the release.
+
 ## Backup restore
 
 Each deploy uploads an encrypted SQLite backup to `s3://<bucket>/hosti/<UTC>-<sha12>.db.age`. The backup excludes bundle files. Retrieve it with an authorized S3 client and decrypt it to a new file:

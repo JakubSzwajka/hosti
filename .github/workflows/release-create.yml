@@ -138,7 +138,7 @@ jobs:
     if: needs.build-and-tag.result == 'success' && needs.build-and-tag.outputs.skip != 'true' && needs.build-and-tag.outputs.dry_run != 'true'
     runs-on: ubuntu-24.04
     environment: prod
-    timeout-minutes: 65
+    timeout-minutes: 95
     permissions:
       contents: read
       packages: read
@@ -225,4 +225,13 @@ jobs:
           BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
           BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
           BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
-        run: bash scripts/release-deploy.sh
+        run: exec bash scripts/release-deploy.sh
+      - name: Recover interrupted release
+        if: (failure() || cancelled()) && needs.build-and-tag.outputs.dry_run != 'true'
+        timeout-minutes: 30
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          HOSTI_NODE_ID: ${{ secrets.HOSTI_NODE_ID }}
+          HOSTI_RUNTIME_ENV: ${{ secrets.HOSTI_RUNTIME_ENV }}
+        run: exec bash scripts/release-recover.sh

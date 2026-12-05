@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -47,7 +49,7 @@ const runGate = (contents, allow = "false") => {
   }
 };
 
-const runLifecycle = (scenario = {}) => {
+const lifecycleFixture = (scenario = {}) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hosti-release-stubs-"));
   const work = path.join(dir, "work");
   const bin = path.join(dir, "bin");
@@ -77,6 +79,12 @@ const read = (name, fallback) => fs.existsSync(state + "/" + name) ? fs.readFile
 const scenario = ${JSON.stringify(scenario)};
 const appImage = () => read("app-image", ${JSON.stringify(live)});
 const oldApp = (image) => image.includes("prod-sha-${oldSha.slice(0, 12)}") || image.includes(${JSON.stringify(appDigest)}) || image.endsWith(":v0.1.0");
+const block = (step) => {
+  if (scenario.blockAt !== step || fs.existsSync(state + "/blocked")) return;
+  fs.writeFileSync(state + "/blocked", step);
+  const deadline = Date.now() + 20000;
+  while (!fs.existsSync(state + "/unblock") && Date.now() < deadline) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+};
 `;
   writeExecutable(
     "git",
@@ -111,6 +119,7 @@ else if (has("imagetools") && has("inspect")) {
 } else if (has("image") && has("inspect")) { log("docker-image-inspect " + args.at(-1)); console.log(JSON.stringify([{Config:{Env:["APP_COMMIT=${oldSha}"]}}])); }
 else if (has("run")) {
   log("backup-copy " + args[args.indexOf("--entrypoint") + 2]);
+  block("backup");
   if (scenario.backupFails) process.exit(1);
   process.stdout.write("sqlite-backup-bytes");
 } else process.exit(2);
@@ -176,6 +185,7 @@ if (action === "plan") {
     const failing = scenario.appDeployFails && !fs.existsSync(state + "/app-failed");
     const sticky = failing || (scenario.providerEarlyReturn && read("stored", "") === "updating" && image === read("stored-old", ""));
     log("app-deploy " + image);
+    if (scenario.blockAt === "app") { fs.writeFileSync(state + "/app-image", image); block("app"); }
     if (fs.existsSync(state + "/pause.pid")) fs.copyFileSync(state + "/pause.pid", ${JSON.stringify(path.join(dir, "monitor.pid"))});
     if (scenario.outageMs && !fs.existsSync(state + "/app-image")) {
       fs.writeFileSync(state + "/app-down", "1");
@@ -197,6 +207,7 @@ if (action === "plan") {
     fs.writeFileSync(state + "/landing-version", version);
     fs.writeFileSync(state + "/landing-image", image === "default" ? ${JSON.stringify(repo)} + ":landing-" + version : image);
     log((version === "v0.1.1" ? "landing-deploy " : "landing-rollback ") + version + " " + image);
+    if (version === "v0.1.1") block("landing");
     if (scenario.landingDeployFails && version === "v0.1.1") process.exit(1);
   }
 } else process.exit(2);
@@ -232,34 +243,91 @@ if (action === "plan") {
     PAUSE_INTERVAL_SECONDS: "0.05",
     ...scenario.env,
   };
-  const result = spawnSync(
-    "bash",
-    [path.join(work, "scripts", scenario.entry ?? "release-deploy.sh")],
-    {
-      cwd: work,
-      encoding: "utf8",
-      env,
-      timeout: 30000,
+  const script = (name) => path.join(work, "scripts", name);
+  return {
+    state,
+    run: (name, extra = {}) => {
+      const result = spawnSync("bash", [script(name)], {
+        cwd: work,
+        encoding: "utf8",
+        env: { ...env, ...extra },
+        timeout: 30000,
+      });
+      result.output = result.stdout + result.stderr;
+      return result;
     },
-  );
-  result.calls = fs.existsSync(calls) ? fs.readFileSync(calls, "utf8").trim().split("\n") : [];
-  result.state = Object.fromEntries(
-    fs
-      .readdirSync(state)
-      .map((name) => [
-        name,
-        fs.statSync(path.join(state, name)).isFile()
-          ? fs.readFileSync(path.join(state, name), "utf8").trim()
-          : "",
-      ]),
-  );
-  result.monitorPid = fs.existsSync(path.join(dir, "monitor.pid"))
-    ? Number(fs.readFileSync(path.join(dir, "monitor.pid"), "utf8"))
-    : 0;
-  result.output = result.stdout + result.stderr;
-  fs.rmSync(dir, { recursive: true, force: true });
-  return result;
+    start: (name) =>
+      spawn("bash", [script(name)], { cwd: work, env, stdio: ["ignore", "pipe", "pipe"] }),
+    calls: () => (fs.existsSync(calls) ? fs.readFileSync(calls, "utf8").trim().split("\n") : []),
+    files: () =>
+      Object.fromEntries(
+        fs
+          .readdirSync(state)
+          .map((name) => [
+            name,
+            fs.statSync(path.join(state, name)).isFile()
+              ? fs.readFileSync(path.join(state, name), "utf8").trim()
+              : "",
+          ]),
+      ),
+    monitorPid: () =>
+      fs.existsSync(path.join(dir, "monitor.pid"))
+        ? Number(fs.readFileSync(path.join(dir, "monitor.pid"), "utf8"))
+        : 0,
+    cleanup: () => fs.rmSync(dir, { recursive: true, force: true }),
+  };
 };
+
+const runLifecycle = (scenario = {}) => {
+  const fixture = lifecycleFixture(scenario);
+  try {
+    const result = fixture.run(scenario.entry ?? "release-deploy.sh");
+    if (scenario.recover) result.recovery = fixture.run("release-recover.sh");
+    result.calls = fixture.calls();
+    result.state = fixture.files();
+    result.monitorPid = fixture.monitorPid();
+    return result;
+  } finally {
+    fixture.cleanup();
+  }
+};
+
+const interruptLifecycle = async (blockAt, signal) => {
+  const fixture = lifecycleFixture({ blockAt });
+  try {
+    const controller = fixture.start("release-deploy.sh");
+    let output = "";
+    for (const stream of [controller.stdout, controller.stderr])
+      stream.on("data", (chunk) => {
+        output += chunk;
+      });
+    const closed = once(controller, "close");
+    const blocked = path.join(fixture.state, "blocked");
+    for (let waited = 0; !fs.existsSync(blocked) && waited < 20000; waited += 20) await delay(20);
+    assert.ok(fs.existsSync(blocked), output);
+    controller.kill(signal);
+    const callsBeforeOverlap = fixture.calls();
+    const overlapping = fixture.run("release-recover.sh", { RELEASE_RECOVERY_LOCK_SECONDS: "1" });
+    const callsAfterOverlap = fixture.calls();
+    fs.writeFileSync(path.join(fixture.state, "unblock"), "");
+    const [exit] = await closed;
+    const interrupted = fixture.calls();
+    const recoveries = [fixture.run("release-recover.sh"), fixture.run("release-recover.sh")];
+    return {
+      exit,
+      output,
+      overlapping,
+      overlapCalls: [callsBeforeOverlap, callsAfterOverlap],
+      interrupted,
+      recoveries,
+      calls: fixture.calls(),
+      state: fixture.files(),
+    };
+  } finally {
+    fixture.cleanup();
+  }
+};
+const appDeploys = (calls) => calls.filter((call) => call.startsWith("app-deploy"));
 
 const summary = (result) =>
   `exit=${result.status} out=${JSON.stringify(result.output)} calls=${JSON.stringify(result.calls)}`;
@@ -572,12 +640,75 @@ describe("Alchemy release lifecycle", () => {
   });
 
   it("rolls back app after failed health and leaves landing untouched", () => {
-    const result = runLifecycle({ appHealthFails: true });
+    const result = runLifecycle({ appHealthFails: true, recover: true });
 
     assert.equal(result.status, 1);
     assert.equal(result.calls.filter((call) => call.startsWith("app-deploy")).length, 2);
     assert.ok(!result.calls.some((call) => call.startsWith("landing-deploy")));
     assert.match(result.stdout, /Observed public health pause|No public health outage observed/);
+    assert.equal(result.recovery.status, 0, result.recovery.output);
+    assert.match(result.recovery.stdout, /recovery not repeated/);
+  });
+
+  it("stops at the next step boundary when cancelled before production changes", async () => {
+    const result = await interruptLifecycle("backup", "SIGINT");
+
+    assert.equal(result.exit, 130, result.output);
+    assert.match(result.output, /Release interrupted/);
+    assert.deepEqual(appDeploys(result.calls), []);
+    assert.ok(!result.calls.some((call) => call.startsWith("app-plan")));
+    assert.equal(result.state.phase, undefined);
+    for (const recovery of result.recoveries) {
+      assert.equal(recovery.status, 0, recovery.output);
+      assert.match(recovery.stdout, /before production changes; recovery not needed/);
+    }
+  });
+
+  it("rolls an interrupted app change back once, after the controller releases the lock", async () => {
+    const result = await interruptLifecycle("app", "SIGTERM");
+
+    assert.equal(result.exit, 143, result.output);
+    assert.equal(result.overlapping.status, 1);
+    assert.match(result.overlapping.stderr, /Release lock still held/);
+    assert.deepEqual(result.overlapCalls[1], result.overlapCalls[0]);
+    assert.deepEqual(appDeploys(result.interrupted), [
+      `app-deploy ${repo}:prod-sha-${nextSha.slice(0, 12)}`,
+    ]);
+    assert.ok(!result.interrupted.some((call) => call.startsWith("landing")));
+    const [first, repeat] = result.recoveries;
+    assert.equal(first.status, 0, first.output);
+    assert.match(
+      first.stdout,
+      /App rollback verified\nInterrupted app change rolled back to v0\.1\.0/,
+    );
+    assert.deepEqual(appDeploys(result.calls), [
+      `app-deploy ${repo}:prod-sha-${nextSha.slice(0, 12)}`,
+      `app-deploy ${repo}@sha256:${appDigest}`,
+    ]);
+    assert.equal(repeat.status, 0, repeat.output);
+    assert.match(repeat.stdout, /recovery not repeated/);
+    assert.doesNotMatch(
+      result.output + first.output + repeat.output + result.overlapping.output,
+      leaks,
+    );
+  });
+
+  it("rolls back only landing when interrupted after the app passed", async () => {
+    const result = await interruptLifecycle("landing", "SIGTERM");
+
+    assert.equal(result.exit, 143, result.output);
+    assert.equal(result.state.phase, "settled");
+    const [first, repeat] = result.recoveries;
+    assert.equal(first.status, 0, first.output);
+    assert.match(
+      first.stdout,
+      /Landing rollback verified\nInterrupted landing change rolled back; app remains deployed/,
+    );
+    assert.deepEqual(appDeploys(result.calls), [
+      `app-deploy ${repo}:prod-sha-${nextSha.slice(0, 12)}`,
+    ]);
+    assert.ok(result.calls.includes(`landing-rollback v0.9.1 ${repo}@sha256:${landingDigest}`));
+    assert.match(repeat.stdout, /recovery not repeated/);
   });
 
   it("rolls only landing back to its verified previous digest after landing failures", () => {
@@ -654,6 +785,7 @@ describe("Alchemy release lifecycle", () => {
       "release-pause.sh",
       "release-plan-gate.sh",
       "release-preflight.sh",
+      "release-recover.sh",
       "release-rollback.sh",
       "release-smoke.sh",
       "release-steps.sh",

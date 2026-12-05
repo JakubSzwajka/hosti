@@ -4,6 +4,31 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import test from "node:test";
 
+test("runtime environment requires nonempty values except optional delete client IDs", async (t) => {
+  process.env.HOSTI_IMAGE = "ghcr.io/jakubszwajka/hosti:prod-sha-0123456789ab";
+  process.env.HOSTI_NODE_ID = "fixture-node-id";
+  const { envNames, runtimeEnvironment } = await import("./runtime.mjs");
+  const runtime = Object.fromEntries(envNames.map((name) => [name, "fixture-value"]));
+  for (const name of [
+    "HOSTI_SECRET",
+    "HOSTI_PUBLIC_URL",
+    "HOSTI_OWNER_PASSWORD_HASH",
+    "CLERK_ISSUER",
+    "HOSTI_OWNER_CLERK_USER_ID",
+    "HOSTI_MCP_URL",
+  ]) {
+    await t.test(`rejects empty ${name}`, () => {
+      assert.throws(() => runtimeEnvironment(JSON.stringify({ ...runtime, [name]: "" })), {
+        message: `Missing ${name}`,
+      });
+    });
+  }
+  await t.test("accepts empty optional delete client IDs", () => {
+    const optionalEmpty = { ...runtime, HOSTI_MCP_DELETE_CLIENT_IDS: "" };
+    assert.deepEqual(runtimeEnvironment(JSON.stringify(optionalEmpty)), optionalEmpty);
+  });
+});
+
 test("compiled stack preserves the single-writer runtime and external volume contract", (t) => {
   const home = mkdtempSync(`${tmpdir()}/hosti-stack-`);
   t.after(() => rmSync(home, { recursive: true, force: true }));

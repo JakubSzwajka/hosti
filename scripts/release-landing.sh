@@ -77,6 +77,8 @@ deploy() {
     export LANDING_IMAGE
   fi
   bash scripts/release-alchemy.sh plan alchemy/landing
+  printf 'landing\n' >"$state/phase.next"
+  mv -f "$state/phase.next" "$state/phase"
   if ! bash scripts/release-alchemy.sh deploy alchemy/landing; then
     rollback || true
     printf 'Landing deploy failed; app remains deployed\n' >&2

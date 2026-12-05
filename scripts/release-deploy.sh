@@ -11,7 +11,5 @@ if [[ "${DRY_RUN:-false}" == true ]]; then
 fi
 exec 9>"$state/deploy.lock"
 flock -n 9 || { printf 'Release already running\n' >&2; exit 1; }
-if ! bash scripts/release-steps.sh; then
-  printf 'Release failed; private command output withheld\n' >&2
-  exit 1
-fi
+rm -f "$state/phase"
+exec bash scripts/release-steps.sh

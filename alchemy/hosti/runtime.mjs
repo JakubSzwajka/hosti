@@ -30,7 +30,7 @@ export function runtimeEnvironment(value) {
     runtimeNames.map((name) => {
       const item = parsed[name];
       if (typeof item !== "string") throw new Error("Invalid HOSTI_RUNTIME_ENV");
-      return [name, item];
+      return [name, name === "HOSTI_MCP_DELETE_CLIENT_IDS" ? item : required(name, item)];
     }),
   );
 }

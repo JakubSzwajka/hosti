@@ -21,7 +21,19 @@ app_rollback=$((2 * alchemy_attempt + health_worst + 30))
 landing_reserve=$((plan_limit + deploy_limit + 40 + landing_wait + 2 * alchemy_attempt + landing_wait))
 app_reserve=$((deploy_limit + 20 + health_worst + 30 + (app_rollback > landing_reserve ? app_rollback : landing_reserve)))
 remaining() { printf '%s' $((deadline - $(date +%s))); }
-trap 'bash scripts/release-pause.sh stop >/dev/null 2>&1 || true' EXIT
+mark() { printf '%s\n' "$1" >"$state/phase.next"; mv -f "$state/phase.next" "$state/phase"; }
+finish() {
+  local status=$?
+  bash scripts/release-pause.sh stop >/dev/null 2>&1 || true
+  (( status == 0 )) || printf 'Release failed; private command output withheld\n' >&2
+}
+interrupted() {
+  printf 'Release interrupted; the recovery step decides any rollback\n' >&2
+  exit "$1"
+}
+trap finish EXIT
+trap 'interrupted 130' INT
+trap 'interrupted 143' TERM
 bash scripts/release-preflight.sh
 if [[ "${RELEASE_PROFILE:-auto}" == auto ]]; then
   bash scripts/release-live.sh
@@ -49,15 +61,22 @@ app_failed() {
   else
     printf 'No verified app rollback target; manual recovery required\n' >&2
   fi
+  mark settled
   exit 1
 }
+mark app
 bash scripts/release-alchemy.sh deploy alchemy/hosti || app_failed
 if ! bash scripts/release-health.sh "$SHA" || ! bash scripts/release-smoke.sh "$APP_URL"; then
   app_failed
 fi
+mark app-passed
 bash scripts/release-pause.sh stop
 bash scripts/release-pause.sh report "$SHA"
 printf 'Seconds from app deploy start to target health, %ss stability window and smoke: %s\n' "$stable" "$((SECONDS - deploy_started))"
 (( $(remaining) >= landing_reserve )) || { printf 'Release budget cannot cover landing deploy and rollback; app remains deployed, landing unchanged\n' >&2; exit 1; }
-bash scripts/release-landing.sh deploy
+if ! bash scripts/release-landing.sh deploy; then
+  mark settled
+  exit 1
+fi
+mark settled
 printf 'Release passed app and landing gates\n'
