@@ -45,7 +45,7 @@ jobs:
         working-directory: alchemy/hosti
         run: bun run typecheck
       - name: Test Alchemy app stack
-        run: node --test alchemy/hosti/stack.test.mjs
+        run: node --test alchemy/hosti/*.test.mjs
       - name: Install Alchemy landing stack
         working-directory: alchemy/landing
         run: bun install --frozen-lockfile
