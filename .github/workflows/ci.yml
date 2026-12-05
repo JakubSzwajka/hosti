@@ -52,6 +52,8 @@ jobs:
         run: bun run typecheck
       - name: Test Alchemy app stack
         run: node --test alchemy/hosti/*.test.mjs
+      - name: Test Alchemy landing stack
+        run: node --test alchemy/landing/stack.test.mjs
       - name: ShellCheck release scripts
         run: shellcheck scripts/release-*.sh scripts/deploy-contexts.sh
       - name: Install and run actionlint
