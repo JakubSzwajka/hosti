@@ -1,3 +1,5 @@
+import { privateCardTags } from "./link-card";
+
 export type GateFault = "wrong" | "locked" | "unavailable";
 
 export type GatePageInput = {
@@ -8,28 +10,10 @@ export type GatePageInput = {
   fault?: GateFault;
 };
 
-const CARD_TITLE = "Protected Hosti link";
-const CARD_DESCRIPTION =
-  "This Hosti link is protected by a pin. Enter the pin you were sent to open it.";
-const CARD_IMAGE_PATH = "/opengraph-image.png";
-
 function cardTags(input: GatePageInput): string {
   // The card is the same for every link, so a pasted URL never leaks the bundle behind the pin.
-  const url = escapeHtml(`${input.baseUrl}${input.sharePrefix}/`);
-  const image = escapeHtml(`${input.baseUrl}${CARD_IMAGE_PATH}`);
   return [
-    `<meta property="og:type" content="website" />`,
-    `<meta property="og:site_name" content="Hosti" />`,
-    `<meta property="og:title" content="${CARD_TITLE}" />`,
-    `<meta property="og:description" content="${CARD_DESCRIPTION}" />`,
-    `<meta property="og:url" content="${url}" />`,
-    `<meta property="og:image" content="${image}" />`,
-    `<meta property="og:image:width" content="1200" />`,
-    `<meta property="og:image:height" content="630" />`,
-    `<meta name="twitter:card" content="summary_large_image" />`,
-    `<meta name="twitter:title" content="${CARD_TITLE}" />`,
-    `<meta name="twitter:description" content="${CARD_DESCRIPTION}" />`,
-    `<meta name="twitter:image" content="${image}" />`,
+    ...privateCardTags(input.baseUrl, `${input.baseUrl}${input.sharePrefix}/`),
     `<link rel="icon" href="/icon.svg" type="image/svg+xml" />`,
     `<link rel="apple-touch-icon" href="/apple-icon.png" />`,
   ].join("\n    ");

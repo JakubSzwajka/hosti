@@ -200,3 +200,11 @@ export async function zipFixture(name: string): Promise<Buffer> {
   await walk("");
   return makeZip(entries);
 }
+
+export function metaTags(html: string): Map<string, string> {
+  const found = new Map<string, string>();
+  for (const match of html.matchAll(/<meta\s+(property|name)="([^"]+)"\s+content="([^"]*)"/g)) {
+    if (match[2] !== undefined && match[3] !== undefined) found.set(match[2], match[3]);
+  }
+  return found;
+}

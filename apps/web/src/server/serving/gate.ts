@@ -71,7 +71,9 @@ function faultFromQuery(url: string): GateFault | undefined {
 }
 
 export function lockedResponse(request: Request, parsed: ShareRequest): Response {
-  if (!wantsPage(request)) return hostiNotFound();
+  if (!wantsPage(request)) {
+    return hostiNotFound({ notFoundCardBaseUrl: baseUrlFromHeaders(request.headers) });
+  }
   const fault = signingSecret() ? faultFromQuery(request.url) : "unavailable";
   return hostiPage(
     gatePageHtml({
@@ -108,7 +110,7 @@ export async function unlockResponse(
   share: { bundleId: number; pinHash: string | null },
 ): Promise<Response> {
   const form = await request.formData().catch(() => null);
-  if (!form) return hostiNotFound();
+  if (!form) return hostiNotFound({ notFoundCardBaseUrl: baseUrlFromHeaders(request.headers) });
   const next = safeNext(parsed, form.get("next"));
 
   const pinHash = share.pinHash;

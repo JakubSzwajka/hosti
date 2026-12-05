@@ -428,6 +428,13 @@ including unlocked pin links and signed preview grants. Valid ranges return
 206; unsatisfiable ranges return 416. HEAD returns the same file headers without
 a body. Generated revision archives remain full downloads.
 
+A `link` bundle's HTML page with no `og:title` and no `og:image` is served
+with a Hosti link card added to its `<head>`: its own `<title>`, or the share
+slug, and the image `/og/hosti-card.png`. Hosti serves every other page, every
+other file and every pin-guarded bundle byte for byte. The pin gate and the
+share 404 carry one generic card with `/og/hosti-private.png`. It never names
+the bundle.
+
 Use `pnpm dev` or `pnpm --filter @hosti/web start` outside Docker. These commands
 load the file-framing adapter, which preserves Content-Length through Next.js
 and keeps bundle file responses uncompressed. Custom Node startup must import

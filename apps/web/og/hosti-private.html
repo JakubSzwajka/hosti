@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=1200, initial-scale=1" />
+    <title>Hosti private link card source</title>
+    <link
+      rel="stylesheet"
+      href="https://fonts.bunny.net/css?family=fraunces:900|instrument-sans:400,500&display=block"
+    />
+    <link rel="stylesheet" href="card.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <img src="../src/app/icon.svg" width="84" height="84" alt="" />
+        <span class="wordmark">hosti</span>
+      </div>
+      <span class="flag flag-quiet">prywatna</span>
+    </header>
+    <main>
+      <div>
+        <h1>Prywatna strona</h1>
+        <p class="lead">Otwórz link i podaj PIN, aby ją zobaczyć.</p>
+      </div>
+      <div class="lock" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="170" height="170" fill="none">
+          <title>Kłódka</title>
+          <path
+            d="M10 15V10.5a6 6 0 0 1 12 0V15"
+            stroke="#06707e"
+            stroke-width="3.2"
+            stroke-linecap="round"
+          />
+          <rect x="6" y="14" width="20" height="15" rx="3" fill="#f8fdff" />
+          <rect x="6" y="14" width="20" height="15" rx="3" stroke="#2b3133" stroke-width="3.2" />
+          <rect x="14.4" y="19" width="3.2" height="5.5" rx="1.6" fill="#2b3133" />
+        </svg>
+        <div class="pin">
+          <span class="digit">•</span>
+          <span class="digit">•</span>
+          <span class="digit">•</span>
+          <span class="digit digit-focus"></span>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["better-sqlite3"],
   outputFileTracingRoot: new URL("../../", import.meta.url).pathname,
   outputFileTracingIncludes: {
-    "/**": ["../../packages/catalog/schema.sql"],
+    "/**": ["../../packages/catalog/schema.sql", "./og/*.png"],
   },
   async headers() {
     return [
