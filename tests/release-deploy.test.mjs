@@ -133,6 +133,7 @@ else if (has("run")) {
 ${common}
 const args = process.argv.slice(2);
 const url = args.at(-1) || "";
+if (url.endsWith("/loki/api/v1/push")) { process.stdout.write("204"); process.exit(0); }
 if (args.includes("--upload-file")) { log("backup-upload"); process.exit(0); }
 if (args.includes("--head")) { fs.writeFileSync(args[args.indexOf("--output") + 1], "Content-Length: 19\\r\\n"); process.exit(0); }
 let body = "";
@@ -233,6 +234,7 @@ if (action === "plan") {
     LANDING_IMAGE: `${repo}:landing-v0.1.1`,
     RELEASE_PROFILE: "auto",
     REDEPLOY: scenario.redeploy ?? "",
+    BACKUP_HEARTBEAT_URL: "http://loki.example:3100/loki/api/v1/push",
     BACKUP_AGE_RECIPIENT: "age1fixturekey",
     BACKUP_S3_ENDPOINT: "https://s3.fixture.invalid",
     BACKUP_S3_BUCKET: "fixture-bucket",

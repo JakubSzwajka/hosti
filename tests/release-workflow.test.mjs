@@ -153,6 +153,7 @@ describe("Alchemy release workflow", () => {
         "BACKUP_S3_ACCESS_KEY_ID",
         "BACKUP_S3_SECRET_ACCESS_KEY",
         "BACKUP_AGE_RECIPIENT",
+        "BACKUP_HEARTBEAT_URL",
       ],
     };
     for (const step of deploy.split("\n      - ").slice(1)) {

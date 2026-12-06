@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+set +x
 set -euo pipefail
 
 fail() { printf '%s\n' 'Encrypted backup failed.' >&2; exit 1; }
@@ -56,3 +57,12 @@ remote_size="$(awk 'tolower($1) == "content-length:" {gsub("\r", "", $2); size=$
 local_size="$(stat -c %s "$dir/backup.db.age")"
 [[ "$remote_size" =~ ^[0-9]+$ && "$remote_size" == "$local_size" ]] || fail
 printf '%s\n' 'Encrypted backup uploaded and verified.'
+[[ "${BACKUP_HEARTBEAT_URL:-}" =~ ^http://[a-zA-Z0-9.-]+:3100/loki/api/v1/push$ ]] || fail
+payload="$(jq -cn --arg ts "$(date -u +%s%N)" --arg line "backup succeeded" \
+  '{streams:[{stream:{job:"backup-heartbeat",app:"hosti"},values:[[$ts,$line]]}]}')"
+status="$(printf '%s' "$payload" | curl --disable --silent --noproxy '*' \
+  --connect-timeout 5 --max-time 15 --retry 3 --retry-max-time 60 --retry-all-errors --fail \
+  --header 'Content-Type: application/json' --data-binary @- --output /dev/null \
+  --write-out '%{http_code}' "$BACKUP_HEARTBEAT_URL" 2>/dev/null)" || fail
+[[ "$status" == 204 ]] || fail
+printf '%s\n' 'Backup heartbeat accepted.'
