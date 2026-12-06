@@ -115,6 +115,7 @@ function backupEnv(root, extra = {}) {
   writeFileSync(join(state, "live_sha"), sha);
   return {
     RELEASE_STATE_DIR: state,
+    BACKUP_HEARTBEAT_URL: "http://loki.example:3100/loki/api/v1/push",
     BACKUP_AGE_RECIPIENT: "age1fixturevalue",
     BACKUP_S3_ENDPOINT: "https://objects.example",
     BACKUP_S3_BUCKET: "hosti-backups",
@@ -145,6 +146,11 @@ cat > "$output"`,
   executable(
     "curl",
     `args="$*"
+if [[ "$args" == *'/loki/api/v1/push'* ]]; then
+  cat > '${join(root, "heartbeat")}'
+  printf '%s' "\${HEARTBEAT_STATUS:-204}"
+  exit "\${HEARTBEAT_EXIT:-0}"
+fi
 if [[ "$args" == *'--upload-file'* ]]; then
   while [[ $# -gt 0 ]]; do if [[ "$1" == --upload-file ]]; then cp "$2" '${stored}'; fi; shift; done
   exit 0
@@ -162,10 +168,50 @@ test("backup streams a live-image SQLite copy through age and checks uploaded si
   assert.equal(result.status, 0, result.stderr);
   assert.equal(readFileSync(stored, "utf8"), "consistent sqlite copy");
   assert.match(result.stdout, /uploaded and verified/);
+  const { streams } = JSON.parse(readFileSync(join(root, "heartbeat"), "utf8"));
+  assert.deepEqual(streams[0].stream, { job: "backup-heartbeat", app: "hosti" });
+  assert.match(streams[0].values[0][0], /^\d{19}$/);
+  assert.equal(streams[0].values[0][1], "backup succeeded");
+  assert.doesNotMatch(result.stdout + result.stderr, /loki\.example|\.db\.age|hosti\//);
   assert.doesNotMatch(
     result.stdout + result.stderr,
     /test-access-secret|test-secret-value|age1fixturevalue/,
   );
+});
+
+test("heartbeat failure is fatal nightly but only warns before deploy", async (t) => {
+  for (const required of ["true", "false", undefined]) {
+    for (const extra of [
+      { HEARTBEAT_STATUS: "503" },
+      { HEARTBEAT_EXIT: "7" },
+      { BACKUP_HEARTBEAT_URL: "" },
+    ]) {
+      await t.test(`${required ?? "default"} ${JSON.stringify(extra)}`, (t) => {
+        const { root, executable } = fixture(t);
+        const stored = backupStubs({ root, executable, headSize: "22" });
+        const result = run(
+          "scripts/release-backup.sh",
+          root,
+          backupEnv(root, {
+            ...extra,
+            BACKUP_HEARTBEAT_REQUIRED: required,
+          }),
+        );
+        assert.equal(result.status, required === "true" ? 1 : 0);
+        assert.equal(readFileSync(stored, "utf8"), "consistent sqlite copy");
+        assert.equal(
+          result.stderr,
+          required === "true"
+            ? "Backup heartbeat failed after verified upload.\n"
+            : "Warning: backup verified, but heartbeat delivery failed; continuing release.\n",
+        );
+        assert.doesNotMatch(
+          result.stdout + result.stderr,
+          /Encrypted backup failed|loki\.example|\.db\.age|test-secret-value/,
+        );
+      });
+    }
+  }
 });
 
 test("nightly source capture feeds the consistent backup without release state", (t) => {
@@ -198,6 +244,7 @@ test("backup failure at the object-size boundary stays closed and hides credenti
   const result = run("scripts/release-backup.sh", root, backupEnv(root));
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Encrypted backup failed/);
+  assert.throws(() => readFileSync(join(root, "heartbeat")), { code: "ENOENT" });
   assert.doesNotMatch(
     result.stdout + result.stderr,
     /test-access-secret|test-secret-value|age1fixturevalue/,
