@@ -179,22 +179,38 @@ test("backup streams a live-image SQLite copy through age and checks uploaded si
   );
 });
 
-test("backup stays failed when heartbeat delivery is unavailable", async (t) => {
-  for (const extra of [
-    { HEARTBEAT_STATUS: "503" },
-    { HEARTBEAT_EXIT: "7" },
-    { BACKUP_HEARTBEAT_URL: "" },
-  ]) {
-    await t.test(JSON.stringify(extra), (t) => {
-      const { root, executable } = fixture(t);
-      backupStubs({ root, executable, headSize: "22" });
-      const result = run("scripts/release-backup.sh", root, backupEnv(root, extra));
-      assert.notEqual(result.status, 0);
-      assert.doesNotMatch(
-        result.stdout + result.stderr,
-        /loki\.example|\.db\.age|test-secret-value/,
-      );
-    });
+test("heartbeat failure is fatal nightly but only warns before deploy", async (t) => {
+  for (const required of ["true", "false", undefined]) {
+    for (const extra of [
+      { HEARTBEAT_STATUS: "503" },
+      { HEARTBEAT_EXIT: "7" },
+      { BACKUP_HEARTBEAT_URL: "" },
+    ]) {
+      await t.test(`${required ?? "default"} ${JSON.stringify(extra)}`, (t) => {
+        const { root, executable } = fixture(t);
+        const stored = backupStubs({ root, executable, headSize: "22" });
+        const result = run(
+          "scripts/release-backup.sh",
+          root,
+          backupEnv(root, {
+            ...extra,
+            BACKUP_HEARTBEAT_REQUIRED: required,
+          }),
+        );
+        assert.equal(result.status, required === "true" ? 1 : 0);
+        assert.equal(readFileSync(stored, "utf8"), "consistent sqlite copy");
+        assert.equal(
+          result.stderr,
+          required === "true"
+            ? "Backup heartbeat failed after verified upload.\n"
+            : "Warning: backup verified, but heartbeat delivery failed; continuing release.\n",
+        );
+        assert.doesNotMatch(
+          result.stdout + result.stderr,
+          /Encrypted backup failed|loki\.example|\.db\.age|test-secret-value/,
+        );
+      });
+    }
   }
 });
 

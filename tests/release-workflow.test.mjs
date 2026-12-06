@@ -56,6 +56,12 @@ describe("Alchemy release workflow", () => {
     );
   });
 
+  it("requires heartbeat delivery nightly but not during deployment", () => {
+    const nightly = fs.readFileSync(path.join(root, ".github/workflows/backup.yml"), "utf8");
+    assert.match(nightly, /BACKUP_HEARTBEAT_REQUIRED: "true"/);
+    assert.match(workflow.slice(position("  deploy:")), /BACKUP_HEARTBEAT_REQUIRED: "false"/);
+  });
+
   it("retags both CI images without rebuilding and leaves GitHub latest on CLI releases", () => {
     assert.match(workflow, /bash scripts\/release-image\.sh/);
     assert.match(workflow, /RELEASE_MARK_LATEST: "false"/);
