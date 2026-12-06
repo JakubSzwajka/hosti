@@ -42,7 +42,7 @@ if [[ "${REDEPLOY:-}" == "" ]]; then
   [[ -s "$state/target_image" && -s "$state/target_digest" && -s "$state/live_image" && -s "$state/live_sha" ]] || { printf 'Verified live rollback target required\n' >&2; exit 1; }
 fi
 bash scripts/release-landing.sh capture
-bash scripts/release-backup.sh
+bash scripts/release-backup-if-needed.sh
 bash scripts/release-alchemy.sh plan alchemy/hosti
 bash scripts/release-preflight.sh
 (( $(remaining) >= app_reserve )) || { printf 'Release budget cannot cover app deploy and rollback; no changes made\n' >&2; exit 1; }

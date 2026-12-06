@@ -45,6 +45,17 @@ describe("Alchemy release workflow", () => {
     assert.match(workflow, /if: steps\.target\.outputs\.skip != 'true' && inputs\.redeploy == ''/);
   });
 
+  it("offers backup modes and defaults automatic releases to schema-aware selection", () => {
+    assert.match(
+      workflow,
+      /backup:\n {8}description: [^\n]+\n {8}type: choice\n {8}options: \[auto, always, never\]\n {8}default: auto/,
+    );
+    assert.match(
+      workflow.slice(position("  deploy:")),
+      /BACKUP_MODE: \$\{\{ inputs\.backup \|\| 'auto' \}\}/,
+    );
+  });
+
   it("retags both CI images without rebuilding and leaves GitHub latest on CLI releases", () => {
     assert.match(workflow, /bash scripts\/release-image\.sh/);
     assert.match(workflow, /RELEASE_MARK_LATEST: "false"/);
