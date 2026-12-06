@@ -12,7 +12,7 @@ No production release was proved in this PR. The coordinator performs these step
 4. Remove obsolete `DOKPLOY_API_KEY`, `DOKPLOY_BASE_URL`, and `DOKPLOY_APPLICATION_ID` deployment credentials and variables. Do not remove `DOKPLOY_HOSTI_SERVICE` or delete the legacy service without a separately reviewed check change.
 5. Verify the live rollback image and both target CI images exist. Check the same resource IDs and shared state with a no-change Hosti stack plan.
 6. Wait for green main CI. Inspect a dry run, then run **Create release** manually on `main`.
-7. Verify app and landing health, the encrypted S3 backup, the 60-second task stability check, and smoke checks.
+7. Verify app and landing health, any required encrypted S3 backup, the 60-second task stability check, and smoke checks.
 8. Enable automatic releases with repository variable `HOSTI_AUTO_RELEASE_ENABLED=true` only after that release succeeds.
 9. Retire the private infra stack source after the successful app-repo release. Never destroy shared Alchemy state or resources.
 
@@ -62,9 +62,27 @@ Use the live app tag from that output. After a landing failure, the live app tag
 
 The recovery step cannot run when the runner is lost or the job is killed. Then check the live app and landing health and run the redeploy command above. Recovery never restores a database backup. The rolled-back app keeps the same data volume and every write made during the release.
 
-## Backup restore
+## Backups
 
-Each deploy uploads an encrypted SQLite backup to `s3://<bucket>/hosti/<UTC>-<sha12>.db.age`. The backup excludes bundle files. Retrieve it with an authorized S3 client and decrypt it to a new file:
+The release input `backup` accepts `auto` by default, `always`, or `never`. Automatic releases use `auto`.
+
+| Mode | Pre-deploy backup |
+| --- | --- |
+| `auto` | Back up when schema paths differ between the live rollback commit and the release commit. |
+| `always` | Back up before deploying. |
+| `never` | Skip the pre-deploy backup, including recovery runs. |
+
+[The schema pathspec file](../scripts/release-schema-paths.txt) owns the path list. It covers schema SQL, migration directories, the runtime schema module, and database initialization and promotion code. Update it when schema ownership moves. Unknown commits or a failed diff select `always`. Redeploys, destructive overrides, and recovery profiles also select `always` unless `never` is explicit. Logs show only the requested mode, effective mode, and reason. Rollback behavior does not change.
+
+The **Backup SQLite** workflow backs up `hosti.db` daily at 03:27 UTC. It also accepts manual runs on `main`. It uses the `prod` environment and a separate concurrency group, so it cannot replace or cancel a release. The workflow discovers the live image without deploying or changing the database. Context hydration evaluates stack declarations with placeholder image and version inputs; it never applies those resources.
+
+Both paths run `release-backup.sh`. It uses SQLite's backup API with a read-only source, checks the copy with `integrity_check`, encrypts it with age, uploads it, and verifies the remote size with HEAD. Objects use `s3://<bucket>/hosti/<UTC>-<sha12>.db.age`. Nightly backups cover releases without schema changes. These backups exclude bundle files; a hot volume tar is not a consistent SQLite backup.
+
+Do not dispatch the new workflow from a PR branch. Its first scheduled run after merge must prove the hosted backup path.
+
+### Restore
+
+Retrieve the backup with an authorized S3 client and decrypt it to a new file:
 
 ```sh
 age -d -i "$AGE_IDENTITY_FILE" "$BACKUP_FILE" > "$RESTORE_DB.tmp" && mv -- "$RESTORE_DB.tmp" "$RESTORE_DB"

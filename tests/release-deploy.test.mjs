@@ -93,6 +93,8 @@ const args = process.argv.slice(2);
 if (args[0] === "tag" && args[1] === "--list") console.log(${JSON.stringify(scenario.live === "no-tag" ? "" : "v0.1.0\nv0.9.1")});
 else if (args[0] === "rev-parse") console.log(${JSON.stringify(oldSha)});
 else if (args[0] === "merge-base") process.exit(${scenario.live === "off-main" ? 1 : 0});
+else if (args[0] === "cat-file") process.exit(0);
+else if (args[0] === "diff") process.exit(${scenario.schemaChanged === false ? 0 : 1});
 else process.exit(2);
 `,
   );
@@ -523,6 +525,19 @@ describe("Alchemy release lifecycle", () => {
     assert.ok(calls.includes(`backup-copy ${liveImages["tag-digest"]}`));
     assert.match(result.stdout, /Release passed app and landing gates/);
     assert.doesNotMatch(result.output, leaks);
+  });
+
+  it("deploys without a backup for non-schema changes or an explicit never override", () => {
+    for (const scenario of [
+      { schemaChanged: false },
+      { backupFails: true, env: { BACKUP_MODE: "never" } },
+    ]) {
+      const result = runLifecycle(scenario);
+      assert.equal(result.status, 0, summary(result));
+      assert.ok(!result.calls.includes("backup-upload"));
+      assert.ok(!result.calls.some((call) => call.startsWith("backup-copy")));
+      assert.match(result.stdout, /Release passed app and landing gates/);
+    }
   });
 
   it("verifies bare digest and version tagged live images as rollback targets", () => {

@@ -20,6 +20,11 @@ on:
         description: Existing vX.Y.Z to redeploy without retagging
         type: string
         default: ""
+      backup:
+        description: Pre-deploy SQLite backup policy
+        type: choice
+        options: [auto, always, never]
+        default: auto
       allow_destructive:
         description: Allow a plan that deletes or replaces resources
         type: boolean
@@ -153,6 +158,7 @@ jobs:
       DRY_RUN: ${{ needs.build-and-tag.outputs.dry_run }}
       ALLOW_DESTRUCTIVE: ${{ needs.build-and-tag.outputs.allow_destructive }}
       RELEASE_PROFILE: auto
+      BACKUP_MODE: ${{ inputs.backup || 'auto' }}
       APP_URL: https://hosti-private.kubaszwajka.com
       LANDING_URL: https://hosti.kubaszwajka.com
       LANDING_HOST: hosti.kubaszwajka.com

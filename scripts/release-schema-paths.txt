@@ -1,0 +1,6 @@
+:(glob)**/schema.sql
+:(glob)**/migrations/**
+:(literal)packages/catalog/src/schema.mjs
+:(literal)packages/catalog/src/internal/open-database.ts
+:(literal)packages/catalog/src/internal/writer-control.ts
+:(literal)packages/catalog/src/internal/writer-fence.ts

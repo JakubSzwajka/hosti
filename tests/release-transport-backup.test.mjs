@@ -128,7 +128,8 @@ function backupStubs({ root, executable, headSize }) {
   const stored = join(root, "uploaded");
   executable(
     "docker",
-    `if [[ "$*" == *'volume inspect'* ]]; then exit 0; fi
+    `if [[ "$*" == *'service inspect hosti'* ]]; then printf 'ghcr.io/jakubszwajka/hosti:prod-sha-0123456789ab@sha256:${"a".repeat(64)}\\n'; exit 0; fi
+if [[ "$*" == *'volume inspect'* ]]; then exit 0; fi
 if [[ "$*" == *'image inspect'* ]]; then printf '[{"Config":{"Env":["APP_COMMIT=${sha}"]}}]\\n'; exit 0; fi
 [[ "$*" == *'--network none'* && "$*" == *'--log-driver none'* && "$*" == *'target=/data,readonly'* && "$*" == *'ssh://hosti-worker'* ]] || exit 4
 printf 'consistent sqlite copy'`,
@@ -165,6 +166,30 @@ test("backup streams a live-image SQLite copy through age and checks uploaded si
     result.stdout + result.stderr,
     /test-access-secret|test-secret-value|age1fixturevalue/,
   );
+});
+
+test("nightly source capture feeds the consistent backup without release state", (t) => {
+  const { root, executable } = fixture(t);
+  const stored = backupStubs({ root, executable, headSize: "22" });
+  const env = backupEnv(root);
+  rmSync(join(env.RELEASE_STATE_DIR, "live_image"));
+  rmSync(join(env.RELEASE_STATE_DIR, "live_sha"));
+  const source = run("scripts/release-backup-source.sh", root, env);
+  assert.equal(source.status, 0, source.stderr);
+  assert.equal(source.stdout, "Backup source verified\n");
+  assert.equal(readFileSync(join(env.RELEASE_STATE_DIR, "live_sha"), "utf8").trim(), sha);
+  const result = run("scripts/release-backup.sh", root, env);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(stored, "utf8"), "consistent sqlite copy");
+});
+
+test("nightly source discovery rejects unverified images and hides private errors", (t) => {
+  const { root, executable } = fixture(t);
+  executable("docker", "printf 'private-host-node-secret\\n'; exit 0");
+  const result = run("scripts/release-backup-source.sh", root);
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "Backup source verification failed\n");
 });
 
 test("backup failure at the object-size boundary stays closed and hides credentials", (t) => {
