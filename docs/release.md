@@ -72,7 +72,9 @@ The release input `backup` accepts `auto` by default, `always`, or `never`. Auto
 | `always` | Back up before deploying. |
 | `never` | Skip the pre-deploy backup, including recovery runs. |
 
-[The schema pathspec file](../scripts/release-schema-paths.txt) owns the path list. It covers schema SQL, migration directories, the runtime schema module, and database initialization and promotion code. Update it when schema ownership moves. Unknown commits or a failed diff select `always`. Redeploys, destructive overrides, and recovery profiles also select `always` unless `never` is explicit. Logs show only the requested mode, effective mode, and reason. Rollback behavior does not change.
+[The schema pathspec file](../scripts/release-schema-paths.txt) owns the path list. It covers schema SQL, migrations, database drivers and packaging, database-location and volume configuration, writer ownership, and stored write shapes. Update it when database ownership moves.
+
+Unknown commits or a failed diff select `always`. Redeploys, destructive overrides, and recovery profiles also select `always` unless `never` is explicit. Logs show only the requested mode, effective mode, and reason. Rollback behavior does not change. Select `always` for database-location or stored-write changes made outside Git, because no commit diff can detect them.
 
 The **Backup SQLite** workflow backs up `hosti.db` daily at 03:27 UTC. It also accepts manual runs on `main`. It uses the `prod` environment and a separate concurrency group, so it cannot replace or cancel a release. The workflow discovers the live image without deploying or changing the database. Context hydration evaluates stack declarations with placeholder image and version inputs; it never applies those resources.
 

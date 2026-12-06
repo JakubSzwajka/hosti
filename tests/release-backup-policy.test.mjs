@@ -48,7 +48,7 @@ function fixture(t) {
     live,
     change(file) {
       fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-      fs.writeFileSync(path.join(root, file), "changed\n");
+      fs.appendFileSync(path.join(root, file), ":\n");
       git("add", "--", file);
       git("commit", "--quiet", "-m", "change");
       return git("rev-parse", "HEAD");
@@ -143,10 +143,43 @@ describe("pre-deploy backup policy", () => {
       effective: "always",
       reason: "unknown-release-commit",
     },
+    ...[
+      "packages/catalog/package.json",
+      "pnpm-lock.yaml",
+      "apps/web/Dockerfile",
+      "alchemy/hosti/alchemy.run.ts",
+      "apps/web/src/server/config.ts",
+      "apps/web/src/server/runtime.ts",
+      "packages/catalog/src/catalog.ts",
+      "packages/catalog/src/internal/writer-core.ts",
+      "packages/catalog/src/internal/catalog-write-operations.ts",
+      "apps/web/package.json",
+      "apps/web/scripts/new-token.mjs",
+      "packages/bundles/src/sharing.ts",
+      "packages/identity/src/push-tokens.ts",
+      "packages/identity/src/scopes.ts",
+      ".env.schema",
+      "docker-compose.yml",
+      "alchemy/hosti/runtime.mjs",
+      "scripts/release-backup.sh",
+      "apps/web/next.config.ts",
+      "pnpm-workspace.yaml",
+      "packages/catalog/src/internal/writer-lease.ts",
+      "packages/catalog/src/writer.ts",
+      "apps/web/src/server/node-writer-state.ts",
+    ].map((file) => ({
+      name: `auto with database-sensitive changes to ${file}`,
+      file,
+      effective: "always",
+      reason: "schema-change",
+    })),
   ]) {
     it(scenario.name, (t) => {
       const setup = fixture(t);
-      if (scenario.file) setup.change(scenario.file);
+      if (scenario.file) {
+        assert.ok(fs.statSync(path.join(repo, scenario.file)).isFile());
+        setup.change(scenario.file);
+      }
       if (scenario.unknown) setup.forgetLive();
       if (scenario.missing) setup.forgetLive("");
       const result = setup.run({ BACKUP_MODE: scenario.mode ?? "auto", ...scenario.extra });
