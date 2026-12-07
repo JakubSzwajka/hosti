@@ -52,7 +52,8 @@ jobs:
           [[ "$line" =~ $pattern ]] || { printf '%s\n' 'Ops key variable is missing or malformed.' >&2; exit 1; }
           printf '::add-mask::%s\n' "${BASH_REMATCH[1]}"
           printf '::add-mask::%s\n' "$line"
-          inner='set -eu
+          inner="$(cat <<'SH'
+          set -eu
           IFS= read -r line
           f=/s/authorized_keys
           [ -f "$f" ] || exit 3
@@ -65,7 +66,9 @@ jobs:
             echo "key appended"
           fi
           echo "lines: $(grep -c . "$f")"
-          stat -c "authorized_keys mode %a" "$f"'
+          stat -c "authorized_keys mode %a" "$f"
+          SH
+          )"
           for node in hetzner-manager hosti-worker; do
             docker_node=(docker --host "ssh://$node")
             printf 'node %s: host hash %s\n' "$node" "$(timeout 60 "${docker_node[@]}" info --format '{{.Name}}' | tr -d '\n' | sha256sum | cut -c1-12)"
