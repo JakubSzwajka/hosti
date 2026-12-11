@@ -34,6 +34,7 @@ describe("nightly SQLite backup workflow", () => {
   it("hydrates the same private transport and contexts before capturing the source and backing up", () => {
     const operations = [
       "bun install --frozen-lockfile",
+      "bash scripts/release-install-age.sh",
       "tailscale/github-action@",
       "bash scripts/release-connect.sh",
       "bash scripts/deploy-contexts.sh",
@@ -67,7 +68,11 @@ describe("nightly SQLite backup workflow", () => {
     assert.match(contexts, /HOSTI_IMAGE: ghcr\.io\/jakubszwajka\/hosti:latest/);
     assert.match(contexts, /LANDING_VERSION: v0\.0\.0/);
     assert.match(contexts, /LANDING_HOST: hosti\.kubaszwajka\.com/);
-    assert.match(workflow, /apt-get install -y -qq age/);
+    assert.equal(
+      stepFor("name: Install age"),
+      "name: Install age\n        timeout-minutes: 4\n        run: bash scripts/release-install-age.sh",
+    );
+    assert.doesNotMatch(workflow, /apt-get/);
   });
 
   it("scopes credentials to their existing operations and runs no deploy commands", () => {
@@ -90,6 +95,7 @@ describe("nightly SQLite backup workflow", () => {
     assert.deepEqual(secrets(stepFor("bash scripts/release-backup.sh")), backupSecrets);
     const permittedRuns = new Set([
       "bun install --frozen-lockfile",
+      "bash scripts/release-install-age.sh",
       "bash scripts/release-connect.sh",
       "bash scripts/deploy-contexts.sh",
       "bash scripts/release-backup-source.sh",
@@ -97,9 +103,7 @@ describe("nightly SQLite backup workflow", () => {
     ]);
     for (const step of steps) {
       const operation = step.match(/^ {8}run: (.+)$/m)?.[1];
-      if (operation === "|") {
-        assert.match(step, /sudo apt-get update -qq\n {10}sudo apt-get install -y -qq age/);
-      } else if (operation) {
+      if (operation) {
         assert.ok(permittedRuns.has(operation), operation);
       }
       if (
