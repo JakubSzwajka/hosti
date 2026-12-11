@@ -23,7 +23,7 @@ trap 'rm -rf "$work_dir"' EXIT
 downloaded=false
 for ((attempt = 1; attempt <= attempts; attempt++)); do
   if curl --disable --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-    --connect-timeout 10 --max-time 45 --output "$work_dir/$archive" "$url"; then
+    --connect-timeout 10 --max-time 45 --output "$work_dir/$archive" "$url" 2>/dev/null; then
     downloaded=true
     break
   fi
