@@ -8,6 +8,8 @@ const runtimeNames = [
   "HOSTI_MCP_DELETE_CLIENT_IDS",
 ];
 
+const optionalNames = ["HOSTI_HOST_BUNDLES"];
+
 const required = (name, value) => {
   if (!value) throw new Error(`Missing ${name}`);
   return value;
@@ -22,15 +24,24 @@ export function runtimeEnvironment(value) {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("Invalid HOSTI_RUNTIME_ENV");
   }
-  const keys = Object.keys(parsed).sort();
-  if (keys.join("\0") !== [...runtimeNames].sort().join("\0")) {
+  const keys = Object.keys(parsed).filter((name) => !optionalNames.includes(name));
+  if (keys.sort().join("\0") !== [...runtimeNames].sort().join("\0")) {
     throw new Error("Invalid HOSTI_RUNTIME_ENV");
   }
-  return Object.fromEntries(
+  const environment = Object.fromEntries(
     runtimeNames.map((name) => {
       const item = parsed[name];
       if (typeof item !== "string") throw new Error("Invalid HOSTI_RUNTIME_ENV");
       return [name, name === "HOSTI_MCP_DELETE_CLIENT_IDS" ? item : required(name, item)];
     }),
   );
+  for (const name of optionalNames) {
+    const item = parsed[name];
+    if (item !== undefined && typeof item !== "string") {
+      throw new Error("Invalid HOSTI_RUNTIME_ENV");
+    }
+    // Missing or empty adds nothing, so today's secret yields the same container environment.
+    if (item) environment[name] = item;
+  }
+  return environment;
 }

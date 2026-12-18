@@ -12,6 +12,7 @@ services:
       CLERK_ISSUER: ${CLERK_ISSUER:-}
       HOSTI_OWNER_CLERK_USER_ID: ${HOSTI_OWNER_CLERK_USER_ID:-}
       HOSTI_MCP_DELETE_CLIENT_IDS: ${HOSTI_MCP_DELETE_CLIENT_IDS:-}
+      HOSTI_HOST_BUNDLES: ${HOSTI_HOST_BUNDLES:-}
       PORT: "3000"
     # The reverse proxy reaches web on the Docker network, so no host port is needed.
     expose:
