@@ -94,6 +94,7 @@ to `.env`.
 | `HOSTI_PUBLIC_URL` | Yes, in a deployment | the request's own origin; Compose defaults to `http://localhost:3000` | The exact public HTTPS origin that serves Hosti. The approval link an agent prints, the share URLs and the absolute URLs in link-preview tags are built from it. |
 | `HOSTI_DATA_DIR` | No | `./data`; the image and Compose set `/data` | Where `hosti.db` and the bundles live. |
 | `PORT` | No | `3000` | The port the server listens on. The image and Compose use `3000`. |
+| `HOSTI_HOST_BUNDLES` | No | empty, off | `host=bundle-slug` pairs, comma-separated, such as `wiki.example.com=team-wiki`. Each host serves that one private bundle at its root behind its own owner login. See [A bundle on its own host](#a-bundle-on-its-own-host). An invalid value turns every bundle host off and the server logs why. |
 | `HOSTI_KEEP_REVISIONS` | No | `5` | How many revisions of one bundle survive a push. A value below 1 is read as 1, and a value that is not a number falls back to 5. The current revision is never deleted. |
 | `HOSTI_URL` | No | none | CLI only. The server the `hosti` CLI talks to. Overrides the saved login. |
 | `HOSTI_TOKEN` | No | none | CLI only. The push token the CLI uses. Overrides the saved login. |
@@ -443,6 +444,60 @@ servers created with a request listener. It does not cover `node:https`; termina
 TLS at a reverse proxy such as Traefik and use plain HTTP to Hosti. Catalog and
 API compression stay unchanged.
 
+### A bundle on its own host
+
+`HOSTI_HOST_BUNDLES=wiki.example.com=team-wiki` makes `https://wiki.example.com/`
+serve the current revision of `team-wiki` at its root, to the owner only. Route
+the extra host to the same container port as the catalog. Nothing changes on any
+other host, and with the variable empty Hosti behaves exactly as without it.
+
+- Hosti matches the `Host` header, lowercased, against each name exactly. A
+  near miss of a mapped name, with a port or a trailing dot such as
+  `wiki.example.com.` or `wiki.example.com:443`, gets a plain 404, never the
+  catalog. Hosti ignores `X-Forwarded-Host`, so keep `Host` intact through the
+  proxy and do not append the port. A mapped name must be a DNS name:
+  `localhost` and IP addresses make the value invalid, so the healthcheck and
+  loopback deploy calls always reach the catalog.
+- The host has its own `/login`, with the owner password, and `/logout`. Over
+  HTTPS the session cookie is `__Host-hosti_host`: `Secure`, `Path=/` and no
+  `Domain`, so a sibling subdomain cannot set or replace it. Over plain HTTP it
+  is `hosti_host`, and only valid copies count. It is bound to that host name,
+  so the catalog's `hosti_admin` session does not open the host and the host
+  session does not open the catalog. Signing out on one leaves the other signed
+  in. Signing out of the host over HTTPS clears both host cookie names; over
+  plain HTTP it clears `hosti_host`, the only one it may set.
+- Without a host session, every path redirects to `/login?next=<path>` and
+  returns no file bytes. After sign-in, `next` brings the owner back to the
+  same path and query, and the login page keeps the `#fragment`.
+- Every path on the host is a path in the bundle. Hosti's own routes, such as
+  `/b/`, `/v/`, `/api/` or `/mcp`, do not exist there: `/api/x` is the bundle's
+  file `api/x`. Only `/login` and `/logout` belong to Hosti, in any letter case
+  and percent-encoding, so a bundle file at those two names is not reachable
+  there. No share link, pin or preview grant opens anything on the host.
+- The host answers 404 to methods other than GET, HEAD and POST, to request
+  targets with `#`, `..`, `//`, a backslash or an encoded slash, to every service
+  worker script request (`Service-Worker` header), so a bundle cannot register
+  a worker over `/login`, and it closes WebSocket and other upgrade requests.
+- Every response Hosti builds there carries `Cache-Control: private, no-store`,
+  `X-Content-Type-Options: nosniff` and `Cross-Origin-Resource-Policy:
+  same-origin`. The preload sets the same three on the Node response before
+  Next.js runs, so an error Next.js answers by itself keeps them unless Next.js
+  overwrites one. A request Node cannot parse gets Node's own `400` without
+  them. Keep CDN caching off for the host.
+
+The routing lives in `apps/web/scripts/host-bundles.mjs`. It is installed by
+`apps/web/scripts/bundle-file-preload.mjs`, which every startup path already
+loads. It reads the process environment before Next.js loads any `.env` file, so
+set the variable in the environment itself, as Compose and a PaaS do. To roll
+back, empty the variable and redeploy.
+
+In the Alchemy deployment, `HOSTI_HOST_BUNDLES` is an optional key of the
+`HOSTI_RUNTIME_ENV` JSON. Missing or empty means off and leaves the container
+environment exactly as before; a value is passed to the container's environment.
+The stack adds no Traefik router for the bundle host: routing that host at the
+edge is a separate, later step, so until then the host does not reach Hosti in
+production.
+
 ### Dokploy or another PaaS
 
 Either of these works on Dokploy. Other PaaS products have the same settings
@@ -532,6 +587,9 @@ back means restoring a backup, not only running the older image.
   A private bundle, an unknown slug and a bundle nobody shared all answer the
   same 404. A pin is hashed with scrypt, and the pin gate rate-limits wrong
   guesses. Rotating a link cuts off everyone who holds the old address.
+- **A bundle host is the owner's alone.** It serves one bundle behind its own
+  session, `__Host-hosti_host` over HTTPS, which the same login throttle guards.
+  That session is bound to the host name and never opens the catalog.
 - **No visitor records.** Hosti keeps no counters, hit table, last-opened stamp
   or addresses.
 - **Uploads are checked.** Tar.gz accepts 200 MiB compressed, 2000 files and 50 MiB per
