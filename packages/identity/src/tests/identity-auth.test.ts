@@ -133,6 +133,25 @@ it.layer(testIdentityLayer)("Identity auth", (identityTest) => {
     }),
   );
 
+  identityTest.effect("opens a host session only for its own host, never as the catalog's", () =>
+    Effect.gen(function* () {
+      const identity = yield* Identity;
+      const wiki = yield* identity.hostSessionSecret("session-secret", "wiki");
+      const notes = yield* identity.hostSessionSecret("session-secret", "notes");
+      expect(wiki).not.toBe(notes);
+      const host = yield* identity.signSession(wiki, { now: 1000, audience: "wiki" });
+      const admin = yield* identity.signSession("session-secret", { now: 1000 });
+
+      expect(yield* identity.verifySession(wiki, host, 1500, "wiki")).not.toBeNull();
+      expect(yield* identity.verifySession(wiki, host, 1500)).toBeNull();
+      expect(yield* identity.verifySession(notes, host, 1500, "notes")).toBeNull();
+      expect(yield* identity.verifySession("session-secret", host, 1500)).toBeNull();
+      expect(yield* identity.verifySession(wiki, admin, 1500, "wiki")).toBeNull();
+      const audienced = yield* identity.signSession("session-secret", { now: 1000, audience: "x" });
+      expect(yield* identity.verifySession("session-secret", audienced, 1500)).toBeNull();
+    }),
+  );
+
   identityTest.effect("accepts only the exact string", () =>
     Effect.gen(function* () {
       const identity = yield* Identity;

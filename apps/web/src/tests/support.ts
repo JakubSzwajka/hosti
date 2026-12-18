@@ -3,6 +3,7 @@ import { ALL_SCOPES, type AgentConnectionRequest, CATALOG_UPLOAD } from "@hosti/
 import type { PushScope } from "@hosti/shared";
 import { PREVIEW_TOKEN_TTL_MS } from "@hosti/serving";
 import { PRIVATE_CHANNEL_HEADER, PRIVATE_CHANNEL_SECRET } from "@/app/_http/private-channel";
+import { HOST_BUNDLES, parseHostBundles } from "../../scripts/host-bundles.mjs";
 import { bundlesDir, keepRevisions } from "@/server/config";
 import { signingSecret } from "@/server/auth/config";
 import {
@@ -23,6 +24,17 @@ export function privateRequest(url: string, init: RequestInit = {}): Request {
   const headers = new Headers(init.headers);
   headers.set(PRIVATE_CHANNEL_HEADER, TEST_PRIVATE_CHANNEL_SECRET);
   return new Request(url, { ...init, headers });
+}
+
+export function publishBundleHosts(value: string | null): {
+  hosts: Map<string, string>;
+  error: string | null;
+} {
+  // The preload publishes the parsed map once per process; tests publish it the same way.
+  Reflect.deleteProperty(globalThis, HOST_BUNDLES);
+  const parsed = parseHostBundles(value, process.env.HOSTI_PUBLIC_URL);
+  if (parsed.hosts.size > 0) Reflect.set(globalThis, HOST_BUNDLES, parsed.hosts);
+  return parsed;
 }
 
 export function restartCatalog(detachedDataDir: string): void {

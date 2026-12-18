@@ -27,21 +27,28 @@ test("runtime environment requires nonempty values except optional delete client
     const optionalEmpty = { ...runtime, HOSTI_MCP_DELETE_CLIENT_IDS: "" };
     assert.deepEqual(runtimeEnvironment(JSON.stringify(optionalEmpty)), optionalEmpty);
   });
+  await t.test("treats HOSTI_HOST_BUNDLES as optional: missing or empty adds nothing", () => {
+    assert.deepEqual(runtimeEnvironment(JSON.stringify(runtime)), runtime);
+    const empty = { ...runtime, HOSTI_HOST_BUNDLES: "" };
+    assert.deepEqual(runtimeEnvironment(JSON.stringify(empty)), runtime);
+    const set = { ...runtime, HOSTI_HOST_BUNDLES: "wiki.example.com=team-wiki" };
+    assert.deepEqual(runtimeEnvironment(JSON.stringify(set)), set);
+  });
+  await t.test("still rejects unknown keys and non-string values", () => {
+    for (const extra of [{ HOSTI_UNKNOWN: "x" }, { HOSTI_HOST_BUNDLES: 1 }]) {
+      assert.throws(() => runtimeEnvironment(JSON.stringify({ ...runtime, ...extra })), {
+        message: "Invalid HOSTI_RUNTIME_ENV",
+      });
+    }
+    const { HOSTI_SECRET: _secret, ...missing } = runtime;
+    assert.throws(() => runtimeEnvironment(JSON.stringify(missing)), {
+      message: "Invalid HOSTI_RUNTIME_ENV",
+    });
+  });
 });
 
-test("compiled stack preserves the single-writer runtime and external volume contract", (t) => {
-  const home = mkdtempSync(`${tmpdir()}/hosti-stack-`);
-  t.after(() => rmSync(home, { recursive: true, force: true }));
-  const runtime = {
-    HOSTI_SECRET: "fixture-secret",
-    HOSTI_PUBLIC_URL: "https://hosti-private.kubaszwajka.com",
-    HOSTI_OWNER_PASSWORD_HASH: "fixture-hash",
-    CLERK_ISSUER: "https://fixture.invalid",
-    HOSTI_OWNER_CLERK_USER_ID: "fixture-user",
-    HOSTI_MCP_URL: "https://fixture.invalid/mcp",
-    HOSTI_MCP_DELETE_CLIENT_IDS: "",
-  };
-  const result = spawnSync(
+const compileStack = (runtime, home) =>
+  spawnSync(
     "bun",
     [
       "-e",
@@ -69,6 +76,22 @@ test("compiled stack preserves the single-writer runtime and external volume con
       encoding: "utf8",
     },
   );
+
+const productionRuntime = {
+  HOSTI_SECRET: "fixture-secret",
+  HOSTI_PUBLIC_URL: "https://hosti-private.kubaszwajka.com",
+  HOSTI_OWNER_PASSWORD_HASH: "fixture-hash",
+  CLERK_ISSUER: "https://fixture.invalid",
+  HOSTI_OWNER_CLERK_USER_ID: "fixture-user",
+  HOSTI_MCP_URL: "https://fixture.invalid/mcp",
+  HOSTI_MCP_DELETE_CLIENT_IDS: "",
+};
+
+test("compiled stack preserves the single-writer runtime and external volume contract", (t) => {
+  const home = mkdtempSync(`${tmpdir()}/hosti-stack-`);
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const runtime = productionRuntime;
+  const result = compileStack(runtime, home);
   assert.equal(result.status, 0, result.stderr);
   const resources = JSON.parse(result.stdout);
   assert.deepEqual(resources.map((r) => r.type).sort(), ["Docker.Context", "Docker.Service"]);
@@ -110,6 +133,31 @@ test("compiled stack preserves the single-writer runtime and external volume con
     service.labels["traefik.http.routers.hosti-alch-websecure.tls.certresolver"],
     "letsencrypt",
   );
+});
+
+test("compiled stack passes HOSTI_HOST_BUNDLES into the container environment only when set", (t) => {
+  const home = mkdtempSync(`${tmpdir()}/hosti-stack-bundles-`);
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  for (const [value, expected] of [
+    [undefined, productionRuntime],
+    ["", productionRuntime],
+    [
+      "docs.example.com=docs-site",
+      { ...productionRuntime, HOSTI_HOST_BUNDLES: "docs.example.com=docs-site" },
+    ],
+  ]) {
+    const runtime =
+      value === undefined ? productionRuntime : { ...productionRuntime, HOSTI_HOST_BUNDLES: value };
+    const result = compileStack(runtime, home);
+    assert.equal(result.status, 0, result.stderr);
+    const service = JSON.parse(result.stdout).find((r) => r.type === "Docker.Service").props;
+    assert.deepEqual(service.environment, expected);
+    const routers = Object.keys(service.labels).filter((label) => label.endsWith(".rule"));
+    assert.deepEqual(
+      routers.map((label) => service.labels[label]),
+      ["Host(`hosti-private.kubaszwajka.com`)", "Host(`hosti-private.kubaszwajka.com`)"],
+    );
+  }
 });
 
 test("evalStack State lookup reads through the StateService without deploying resources", async (t) => {
@@ -208,9 +256,10 @@ test("real Service provider sends the external-volume stop-first contract to Doc
         DOCKER_BIN: "docker",
         HOSTI_IMAGE: "ghcr.io/jakubszwajka/hosti:prod-sha-0123456789ab",
         HOSTI_NODE_ID: "fixture-node-id",
-        HOSTI_RUNTIME_ENV: JSON.stringify(
-          Object.fromEntries(envNames.map((name) => [name, "fixture-value"])),
-        ),
+        HOSTI_RUNTIME_ENV: JSON.stringify({
+          ...Object.fromEntries(envNames.map((name) => [name, "fixture-value"])),
+          HOSTI_HOST_BUNDLES: "wiki.example.com=team-wiki",
+        }),
       },
       encoding: "utf8",
     },
@@ -234,6 +283,8 @@ test("real Service provider sends the external-volume stop-first contract to Doc
   assert.equal(flag("--constraint"), "node.id==fixture-node-id");
   assert.equal(flag("--replicas"), "1");
   assert.equal(args.at(-1), "ghcr.io/jakubszwajka/hosti:prod-sha-0123456789ab");
+  const envFlags = args.flatMap((arg, index) => (arg === "--env" ? [args[index + 1]] : []));
+  assert.ok(envFlags.includes("HOSTI_HOST_BUNDLES=wiki.example.com=team-wiki"));
   assert.equal(
     commands.some((command) => command.includes("volume")),
     false,
