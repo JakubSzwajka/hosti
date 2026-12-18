@@ -36,13 +36,18 @@ export class Identity extends Context.Service<
     readonly signingSecret: Effect.Effect<string | null>;
     readonly signSession: (
       secret: string,
-      options?: { now?: number; maxAgeSeconds?: number },
+      options?: { now?: number; maxAgeSeconds?: number; audience?: string },
     ) => Effect.Effect<string, IdentityCryptoError>;
     readonly verifySession: (
       secret: string,
       value: string | undefined | null,
       now?: number,
+      audience?: string,
     ) => Effect.Effect<AdminSession | null, IdentityCryptoError>;
+    readonly hostSessionSecret: (
+      secret: string,
+      host: string,
+    ) => Effect.Effect<string, IdentityCryptoError>;
     readonly mutationToken: (
       secret: string,
       session: AdminSession,

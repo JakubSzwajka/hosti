@@ -12,6 +12,7 @@ function failureStatus(verdict: Verdict): "bad" | "locked" {
 export const login = Effect.fn("login")(function* (
   caller: string,
   password: unknown,
+  host?: string,
 ): Effect.fn.Return<LoginResult, IdentityCryptoError, Identity | LoginThrottle> {
   const identity = yield* Identity;
   const limiter = yield* LoginThrottle;
@@ -25,5 +26,12 @@ export const login = Effect.fn("login")(function* (
   }
 
   yield* limiter.succeed(caller);
-  return { status: "authenticated", session: yield* identity.signSession(secrets.secret) };
+  if (host === undefined) {
+    return { status: "authenticated", session: yield* identity.signSession(secrets.secret) };
+  }
+  const hostSecret = yield* identity.hostSessionSecret(secrets.secret, host);
+  return {
+    status: "authenticated",
+    session: yield* identity.signSession(hostSecret, { audience: host }),
+  };
 });

@@ -103,6 +103,22 @@ only as a `scrypt` hash, in `HOSTI_OWNER_PASSWORD_HASH`, made with
 `pnpm owner:hash`. It never reads a plain password.
 _Avoid_: login, user account.
 
+**Bundle host**:
+A host name that serves one private bundle's current revision at its root, set
+in `HOSTI_HOST_BUNDLES` as `host=bundle-slug`. Every path on it is a path in
+that bundle, except its own `/login` and `/logout`; Hosti's other routes do not
+exist there. A near miss of the name, with a port or a trailing dot, is a 404,
+and every other host answers as if the setting did not exist.
+_Avoid_: custom domain, vanity domain, subdomain.
+
+**Host session**:
+The `__Host-hosti_host` cookie, `hosti_host` over plain HTTP, the owner gets
+after typing the owner password on a bundle host. It is signed with a key
+derived from `HOSTI_SECRET` and that host name, and names the host as its
+audience, so it opens that host alone. An admin session never opens a bundle
+host, and a host session never opens the catalog.
+_Avoid_: bundle login, site session.
+
 ## How the pieces sit
 
 ```
@@ -158,6 +174,19 @@ One path under `/v/` is Hosti's own rather than the bundle's:
 POST   /v/<share-slug>/unlock                the pin gate's form, no token
 ```
 
+A bundle host serves one bundle to the owner alone, at its root. The preload
+rewrites a request whose `Host` header names a bundle host to the internal
+`/v/~host` route; on any other host that path answers like an unknown share
+link:
+
+```
+GET    https://<bundle host>/<path>          host session, else 303 to /login?next=<path>
+GET    https://<bundle host>/login           the host's own sign-in page
+POST   https://<bundle host>/login           owner password, sets the host session
+GET    https://<bundle host>/logout          the sign-out form, host session
+POST   https://<bundle host>/logout          host session + its mutation token
+```
+
 And one path outside `/v/` serves bundle bytes to the owner alone, so the
 catalog can show a private bundle:
 
@@ -200,7 +229,8 @@ login with `hosti login`, so no instance value is written into the skill.
 2. [x] A refused push leaves no partial directory and does not move `current`.
 3. [x] Bundle URLs are path-based on one domain. No subdomains, and no `<base>`
    tag injected at push time, because a rotate changes the path a bundle
-   answers on.
+   answers on. A bundle host is the one exception the operator sets: it serves
+   one bundle at its root and nothing else.
 4. [x] `/v/<slug>` redirects to `/v/<slug>/` before anything is served, or every
    relative asset link inside the bundle misses.
 5. [x] Bearer tokens open `/api/v1/`. Cookies never do, because a bundle runs
@@ -248,3 +278,9 @@ login with `hosti login`, so no instance value is written into the skill.
     reinterpret data that version needs. An incompatible migration blocks
     automatic handover until a separately reviewed compatibility plan exists.
     Rollback never restores an older backup over newer writes.
+19. [x] A bundle host answers nothing but its one bundle, its own `/login` and
+    its own `/logout`, and every answer Hosti builds there is `Cache-Control:
+    private, no-store`. Every other path is a path in the bundle: it sends a
+    visitor without a host session to `/login` before Hosti looks for a file,
+    so a miss names nothing. No path, upgrade or service worker script request
+    on it reaches another Hosti route.
