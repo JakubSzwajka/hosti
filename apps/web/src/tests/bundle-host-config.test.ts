@@ -201,7 +201,7 @@ describe("the bundle host return path", () => {
       "/x\r\nSet-Cookie:a=b",
       "/x\u0000",
       "/x y",
-      "/café",
+      "/caf\\u00e9",
       "http:/evil.example",
       "/@evil.example",
       "/x@evil.example?y=1",
