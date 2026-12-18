@@ -3,6 +3,14 @@ export { parseByteRange } from "./byte-range";
 export type { ByteRange } from "./byte-range";
 export type { GateFault, GatePageInput } from "./gate-page";
 export {
+  HOST_BUNDLE_PREFIX,
+  HOST_BUNDLES,
+  HOST_LOGIN_PATH,
+  HOST_LOGOUT_PATH,
+  HOST_PAGE_SCRIPT,
+} from "./host-page";
+export type { HostPageFault, HostPageInput } from "./host-page";
+export {
   LINK_CARD_IMAGES,
   LINK_CARD_IMAGE_SIZE,
   unavailableCardTags,

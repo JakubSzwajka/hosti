@@ -25,12 +25,12 @@ const FAULTS: Record<GateFault, string> = {
   unavailable: "This server cannot open protected links yet.",
 };
 
-const MARK = `<svg viewBox="0 0 32 32" width="26" height="26" fill="none" aria-hidden="true">\
+export const MARK = `<svg viewBox="0 0 32 32" width="26" height="26" fill="none" aria-hidden="true">\
 <rect x="4" y="4" width="16" height="16" rx="3" stroke="currentColor" stroke-width="4"/>\
 <rect x="12" y="12" width="16" height="16" rx="3" stroke="#06707e" stroke-width="4"/>\
 <rect x="18" y="10" width="4" height="4" fill="currentColor"/></svg>`;
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -38,7 +38,7 @@ function escapeHtml(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
-const STYLE = `
+export const STYLE = `
 :root {
   --paper: #ecf2f3;
   --card: #f8fdff;

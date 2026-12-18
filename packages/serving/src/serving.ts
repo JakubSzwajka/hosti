@@ -23,12 +23,14 @@ import type {
   UnlockBinding,
 } from "./types";
 import type { GatePageInput } from "./gate-page";
+import { hostPageHtml, type HostPageInput } from "./host-page";
 
 export class Serving extends Context.Service<
   Serving,
   {
     contentTypeFor(filePath: string): Effect.Effect<string>;
     gatePageHtml(input: GatePageInput): Effect.Effect<string>;
+    hostPageHtml(input: HostPageInput): Effect.Effect<string>;
     signPreviewToken(
       secret: string,
       bundleSlug: string,
@@ -91,6 +93,7 @@ export class Serving extends Context.Service<
       return Serving.of({
         contentTypeFor: (filePath) => Effect.succeed(contentTypeFor(path, filePath)),
         gatePageHtml: (input) => Effect.succeed(gatePageHtml(input)),
+        hostPageHtml: (input) => Effect.succeed(hostPageHtml(input)),
         ...previewTokens,
         ...unlock,
         resolveBundleRequest: (root, sharePrefix, requestPath) =>
