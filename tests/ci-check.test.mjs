@@ -87,6 +87,8 @@ test("shared changes check dependents and test only the affected graph", (t) => 
   const checked = repo.run("check");
   assert.equal(checked.status, 0, checked.stderr);
   const lint = checked.calls.find((args) => args[1] === "eslint");
+  const biome = checked.calls.findIndex((args) => args[1] === "biome");
+  assert.deepEqual(checked.calls[biome - 1], ["exec", "house-rules-comments"]);
   assert.ok(lint.includes("packages/shared"), JSON.stringify(checked.calls));
   assert.ok(lint.includes("apps/web"), JSON.stringify(checked.calls));
   assert.ok(!lint.includes("apps/cli"));
@@ -177,6 +179,7 @@ test("documentation changes lint live files without running source tests", (t) =
   const checked = repo.run("check");
   assert.equal(checked.status, 0, checked.stderr);
   assert.deepEqual(checked.calls, [
+    ["exec", "house-rules-comments"],
     ["exec", "biome", "ci", "--no-errors-on-unmatched", "--", "docs/guide.md"],
     ["exec", "eslint", "--no-warn-ignored", "--", "docs/guide.md", "**/*.md"],
   ]);
