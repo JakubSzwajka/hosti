@@ -1,20 +1,20 @@
-export { Serving } from "./serving";
-export { parseByteRange } from "./byte-range";
-export type { ByteRange } from "./byte-range";
-export type { GateFault, GatePageInput } from "./gate-page";
+export { Serving } from "./serving/serving";
+export { parseByteRange } from "./byte-range/byte-range";
+export type { ByteRange } from "./byte-range/byte-range";
+export type { GateFault, GatePageInput } from "./pages/gate-page";
 export {
   LINK_CARD_IMAGES,
   LINK_CARD_IMAGE_SIZE,
   unavailableCardTags,
   withDefaultLinkCard,
-} from "./link-card";
-export type { DefaultCardInput } from "./link-card";
+} from "./pages/link-card";
+export type { DefaultCardInput } from "./pages/link-card";
 export {
   PREVIEW_TOKEN_TTL_MS,
   TOKEN_MARK,
   UNLOCK_COOKIE_PREFIX,
   UNLOCK_MAX_AGE_SECONDS,
-} from "./types";
+} from "./access/serving-terms";
 export type {
   BundleAccessDecision,
   BundleAccessInput,
@@ -25,4 +25,4 @@ export type {
   RevisionDecisionInput,
   ServingOutcome,
   UnlockBinding,
-} from "./types";
+} from "./access/serving-terms";

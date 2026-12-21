@@ -941,7 +941,7 @@ Useful commands:
 ```bash
 pnpm build             # Next production build
 pnpm test              # Repository Node tests, ESLint config tests, then workspace tests
-pnpm check             # pins, Varlock, Biome, ESLint, TypeScript, and Dependency Cruiser
+pnpm check             # pins, Varlock, comments, Biome, ESLint, TypeScript, and Dependency Cruiser
 pnpm token:new -- --name laptop   # a push token from the shell; add --allow-delete for delete
 pnpm owner:hash        # scrypt hash of the owner password
 pnpm env:check         # validate the declared environment schema with Varlock

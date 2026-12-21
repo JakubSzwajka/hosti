@@ -1,5 +1,5 @@
 import { Config, Effect, Option } from "effect";
-import { isOwnerPasswordHash } from "../owner-password";
+import { isOwnerPasswordHash } from "./owner-password";
 
 export type AdminSecrets = {
   passwordHash: string;

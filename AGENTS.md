@@ -10,7 +10,7 @@ This repository uses pnpm 12 workspaces and Turborepo. `packageManager` pins pnp
 | --- | --- |
 | `corepack enable` | Enable Corepack once on the machine. |
 | `pnpm install --frozen-lockfile` | Install from `pnpm-lock.yaml`. In a local Git clone, `prepare` installs the pre-commit hook. It skips CI and directories without `.git`. |
-| `pnpm check` | Check pins, validate the environment schema, run Biome and ESLint, typecheck all workspaces through Turbo, then run Dependency Cruiser. |
+| `pnpm check` | Check pins, validate the environment schema, check non-JS comments with `house-rules-comments`, run Biome and ESLint, typecheck all workspaces through Turbo, then run Dependency Cruiser. |
 | `pnpm test` | Run `tests/**/*.test.mjs`, ESLint tool tests, then workspace tests through Turbo. |
 | `pnpm build` | Build the web app. |
 | `pnpm acceptance` | Clone committed HEAD and run frozen install, hook check, check, test, build, and Docker build. Uncommitted changes are not tested. |
@@ -34,6 +34,8 @@ Before handing off code, run `pnpm check` and `pnpm test`. Run `pnpm build` when
 - `packages/storage` is `@hosti/storage`, the Effect-backed bundle storage capability. Export through `src/index.ts`.
 - `packages/serving` is `@hosti/serving`, the Effect-backed bundle-serving capability.
 - Every workspace keeps its tests directly in `src/tests/`, next to the code they test. Web stylesheets live in `apps/web/src/app/_styles`.
+- A package's `src/` holds only `index.ts`, subject folders such as `packages/storage/src/archive/`, `adapters/`, and `tests/`. Do not add loose root files, `utils`/`helpers`/`misc`, or mechanism-named files and folders such as `types`, `errors`, or `internal`. Keep package-private modules in their subject folder and out of `src/index.ts`.
+- Platform, SQL, and driver imports such as `@effect/platform-node` belong in `src/adapters/`. Package tests take the Node platform layers from `src/adapters/tests/node-platform.test-support.ts`.
 - Declare workspace dependencies by package name and use `workspace:<exact version>`. Do not import another workspace through a relative path.
 - Do not change `.dependency-cruiser.cjs` rules as part of routine feature work.
 
@@ -46,7 +48,7 @@ Before handing off code, run `pnpm check` and `pnpm test`. Run `pnpm build` when
 - Delivery must not import domain operations from `src/server`. Product actions go through use-cases. Serving, auth, HTTP, and Node glue may call public `@hosti/*` operations through `runtime.ts`.
 - Web tests seed state through `apps/web/src/tests/support.ts`. They may import only `src/server/runtime.ts`, `config.ts`, `auth/config.ts`, and `auth/cookie.ts` directly; Dependency Cruiser enforces this allowlist with `web-tests-import-only-server-test-glue`.
 
-`.dependency-cruiser.cjs` builds on the `layout()` preset from `@house-rules/rules`, with `app` as the web delivery layer and `src/delivery` as the CLI's. Dependency Cruiser enforces `use-cases-do-not-import-outer-layers`, `use-cases-do-not-import-use-cases`, `server-does-not-import-delivery`, `delivery-does-not-import-server` (except the delivery glue listed above), `delivery-reaches-domain-through-use-cases`, `web-tests-import-only-server-test-glue`, `tests-live-in-tests-dir`, `app-code-in-layers`, and `no-ownerless-files`. See [CHECKS.md](./CHECKS.md) for the full list.
+`.dependency-cruiser.cjs` builds on `layout({ scope: "@hosti/", host: "next", testsDir: "tests" })` from `@house-rules/rules` 0.22.0. The preset owns the workspace and package rules. Hosti owns the app layer rules, with `app` as the web delivery layer and `src/delivery` as the CLI's. Dependency Cruiser enforces `use-cases-do-not-import-outer-layers`, `use-cases-do-not-import-use-cases`, `server-does-not-import-delivery`, `delivery-does-not-import-server` (except the delivery glue listed above), `delivery-reaches-domain-through-use-cases`, `web-tests-import-only-server-test-glue`, `tests-live-in-tests-dir`, `tests-do-not-import-package-internals`, `app-code-in-layers`, `package-root-files`, `adapter-imports-only-in-adapters`, and `no-ownerless-files`. See [CHECKS.md](./CHECKS.md) for the full list.
 
 ## Pins and install policy
 

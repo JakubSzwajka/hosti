@@ -37,7 +37,7 @@ export function makeSecrets(random: (size: number) => Buffer = randomBytes): {
   token: string;
   pollingSecret: string;
 } {
-  // The same shape as the catalog's own tokens in packages/identity/src/push-tokens.ts.
+  // The same shape as the catalog's own tokens in packages/identity/src/push-tokens/push-tokens.ts.
   return {
     token: `${TOKEN_PREFIX}${random(24).toString("base64url")}`,
     pollingSecret: random(32).toString("base64url"),

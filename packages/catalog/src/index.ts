@@ -1,8 +1,8 @@
-export { catalogSchemaSql, catalogSchemaVersion } from "./schema.mjs";
-export { Catalog } from "./catalog";
-export { CatalogError } from "./catalog-error";
-export { openDatabaseAt } from "./internal/open-database";
-export type { CatalogLayerOptions, CatalogService } from "./catalog";
+export { catalogSchemaSql, catalogSchemaVersion } from "./database/schema.mjs";
+export { Catalog } from "./catalog/catalog";
+export { CatalogError } from "./catalog-error/catalog-error";
+export { openDatabaseAt } from "./database/open-database";
+export type { CatalogLayerOptions, CatalogService } from "./catalog/catalog";
 export {
   FenceRejected,
   UNMANAGED_WRITER_STATE,
@@ -12,18 +12,18 @@ export {
   WriterState,
   WriterStateStore,
   WriterUnavailable,
-} from "./writer";
+} from "./writer/writer";
 export type {
   FenceOffResult,
   FenceOnResult,
   WriterObservation,
   WriterPermit,
   WriterStatus,
-} from "./writer";
+} from "./writer/writer";
 export type {
   BundleRecord,
   CatalogRevision,
   ResolvedShare,
   RevisionRow,
   StoredRevision,
-} from "./types";
+} from "./catalog/catalog-records";

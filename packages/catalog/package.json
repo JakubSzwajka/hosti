@@ -7,7 +7,7 @@
     ".": "./src/index.ts",
     "./schema": {
       "types": "./src/index.ts",
-      "import": "./src/schema.mjs"
+      "import": "./src/database/schema.mjs"
     }
   },
   "scripts": {
