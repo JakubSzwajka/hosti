@@ -53,6 +53,7 @@ if (full) {
     ),
   ];
   if (files.length > 0) {
+    run("exec", "house-rules-comments");
     run("exec", "biome", "ci", "--no-errors-on-unmatched", "--", ...files);
   }
   if (changed.length > 0) run("exec", "eslint", "--no-warn-ignored", "--", ...files, "**/*.md");

@@ -43,7 +43,7 @@ COPY --from=build --chown=node:node /app/apps/web/.next/standalone /app
 COPY --from=build --chown=node:node /app/apps/web/.next/static /app/apps/web/.next/static
 COPY --from=build --chown=node:node /app/apps/web/scripts /app/apps/web/scripts
 COPY --from=build --chown=node:node /app/packages/catalog/package.json /app/packages/catalog/package.json
-COPY --from=build --chown=node:node /app/packages/catalog/src/schema.mjs /app/packages/catalog/src/schema.mjs
+COPY --from=build --chown=node:node /app/packages/catalog/src/database/schema.mjs /app/packages/catalog/src/database/schema.mjs
 # Plain Node cannot resolve Next's hashed better-sqlite3 path, but new-token.mjs needs it.
 RUN mkdir -p /app/node_modules/@hosti \
   && ln -sfn /app/packages/catalog /app/node_modules/@hosti/catalog \

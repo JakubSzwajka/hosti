@@ -1,5 +1,4 @@
-import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
-import * as NodePath from "@effect/platform-node/NodePath";
+import { NodeFileSystem, NodePath } from "../adapters/tests/node-platform.test-support";
 import Database from "better-sqlite3";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import { openDatabaseAt } from "../index";

@@ -1,5 +1,5 @@
 import { Clock, Effect, Schema } from "effect";
-import type { IdentityCrypto } from "../crypto";
+import type { IdentityCrypto } from "../crypto/crypto";
 
 export const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 

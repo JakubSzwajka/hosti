@@ -1,7 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { IdentityCrypto, isOwnerPasswordHash } from "../index";
-import { makeOwnerPasswordOperations } from "../owner-password";
+import { makeOwnerPasswordOperations } from "../auth/owner-password";
 
 const HASH = `scrypt:16384:8:1:${"a".repeat(22)}:${"b".repeat(43)}`;
 

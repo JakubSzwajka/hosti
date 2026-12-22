@@ -24,7 +24,7 @@ In a Git clone, `prepare` also installs the pre-commit hook.
 | Command | What it does |
 | --- | --- |
 | `pnpm install --frozen-lockfile` | Install from `pnpm-lock.yaml`. |
-| `pnpm check` | Check pins, validate the environment schema, run Biome and ESLint, typecheck all workspaces, then run Dependency Cruiser. |
+| `pnpm check` | Check pins, validate the environment schema, check non-JS comments, run Biome and ESLint, typecheck all workspaces, then run Dependency Cruiser. |
 | `pnpm test` | Run `tests/**/*.test.mjs`, ESLint tool tests, then workspace tests. |
 | `pnpm build` | Build the web app. |
 | `pnpm acceptance` | Clone committed HEAD and run frozen install, hook check, check, test, build, and Docker build. Uncommitted changes are not tested. |

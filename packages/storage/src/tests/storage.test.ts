@@ -1,6 +1,4 @@
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
-import * as NodePath from "@effect/platform-node/NodePath";
+import { NodeCrypto, NodeFileSystem, NodePath } from "../adapters/tests/node-platform.test-support";
 import { assert, expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path, Stream } from "effect";
 import { ArchiveCodec, Storage, StorageError } from "../index";

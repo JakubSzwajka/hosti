@@ -181,8 +181,8 @@ importers:
         specifier: 8.0.3
         version: 8.0.3(supports-color@7.2.0)
       '@house-rules/rules':
-        specifier: github:JakubSzwajka/house-rules#1a001b340127104ec4dcfd8b7a0f6cf56c584744&path:/packages/rules
-        version: https://codeload.github.com/JakubSzwajka/house-rules/tar.gz/1a001b340127104ec4dcfd8b7a0f6cf56c584744#path:/packages/rules(@eslint/css@2.0.0)(@eslint/markdown@8.0.3(supports-color@7.2.0))(dependency-cruiser@18.4.0)(eslint@10.11.0(supports-color@7.2.0))(supports-color@7.2.0)
+        specifier: 0.22.0
+        version: 0.22.0(@eslint/css@2.0.0)(@eslint/markdown@8.0.3(supports-color@7.2.0))(dependency-cruiser@18.4.0)(eslint@10.11.0(supports-color@7.2.0))(supports-color@7.2.0)
       '@swc/core':
         specifier: 1.16.2
         version: 1.16.2(@swc/helpers@0.5.23)
@@ -752,20 +752,22 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@house-rules/rules@https://codeload.github.com/JakubSzwajka/house-rules/tar.gz/1a001b340127104ec4dcfd8b7a0f6cf56c584744#path:/packages/rules':
-    resolution: {gitHosted: true, integrity: sha512-bT9H0e67+M2ueZu5Mq+EECQNMEJ771j92lxo95vfPd6WSWs+WfpzJu06NfsEG0pjfAjGek1vkW0DmfH25In++w==, path: /packages/rules, tarball: https://codeload.github.com/JakubSzwajka/house-rules/tar.gz/1a001b340127104ec4dcfd8b7a0f6cf56c584744}
-    version: 0.5.0
+  '@house-rules/rules@0.22.0':
+    resolution: {integrity: sha512-bFbQ5telMveFWdGSWNVit23/qPWjJwIfMDcRO9SoB9KjP3l5i1U0CKcQDOE0ZkS1bXC5KqmWYrSBeFaNEx7R5Q==}
     engines: {node: '>=24.21.0'}
     hasBin: true
     peerDependencies:
       '@eslint/css': ^2.0.0
       '@eslint/markdown': ^8.0.3
+      '@shadcn/lint': ^0.2.0
       dependency-cruiser: ^18.4.0
       eslint: '>=9'
     peerDependenciesMeta:
       '@eslint/css':
         optional: true
       '@eslint/markdown':
+        optional: true
+      '@shadcn/lint':
         optional: true
       dependency-cruiser:
         optional: true
@@ -2905,7 +2907,7 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@house-rules/rules@https://codeload.github.com/JakubSzwajka/house-rules/tar.gz/1a001b340127104ec4dcfd8b7a0f6cf56c584744#path:/packages/rules(@eslint/css@2.0.0)(@eslint/markdown@8.0.3(supports-color@7.2.0))(dependency-cruiser@18.4.0)(eslint@10.11.0(supports-color@7.2.0))(supports-color@7.2.0)':
+  '@house-rules/rules@0.22.0(@eslint/css@2.0.0)(@eslint/markdown@8.0.3(supports-color@7.2.0))(dependency-cruiser@18.4.0)(eslint@10.11.0(supports-color@7.2.0))(supports-color@7.2.0)':
     dependencies:
       '@typescript-eslint/parser': 8.70.1(eslint@10.11.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3)
       eslint: 10.11.0(supports-color@7.2.0)

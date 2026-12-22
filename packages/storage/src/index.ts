@@ -1,16 +1,16 @@
-export { ArchiveCodec } from "./archive-codec";
-export { StagingSpace } from "./staging-space";
-export { Storage } from "./storage";
-export { RevisionIdentity, directoryIdentity } from "./revision-identity";
+export { ArchiveCodec } from "./archive/archive-codec";
+export { StagingSpace } from "./transfers/staging-space";
+export { Storage } from "./storage/storage";
+export { RevisionIdentity, directoryIdentity } from "./revisions/revision-identity";
 export {
   Transfers,
   TRANSFER_TTL_MS,
   MAX_TRANSFERS,
   UploadTransfer,
   DownloadTransfer,
-} from "./transfers";
-export type { Transfer, TransferInput, UploadRange } from "./transfers";
-export { StorageError } from "./storage-error";
+} from "./transfers/transfers";
+export type { Transfer, TransferInput, UploadRange } from "./transfers/transfers";
+export { StorageError } from "./storage-error/storage-error";
 export type {
   ArchiveEntry,
   ArchiveEntryKind,
@@ -18,4 +18,4 @@ export type {
   StorageSink,
   UnpackLimits,
   UnpackStats,
-} from "./types";
+} from "./archive/archive-terms";

@@ -19,7 +19,7 @@ Every Effect package declares `effect` and pins `effect`, `@effect/vitest`, Type
 
 Keep domain types and expected errors in the package. Define expected errors as `Schema.TaggedError` classes and use the Effect error channel. Never fail with a global `Error` or throw inside Effect code.
 
-Put private helpers under `src/internal/`. Export named items through `src/index.ts`; do not use `export *` or add deep package exports. Define services with `Context.Service`. Service methods should return Effects with no requirements and capture their own dependencies.
+Put each module in a subject folder, such as `src/<subject>/<file>.ts`. `src/` holds only `index.ts`, subject folders, `adapters/`, and `tests/`; do not name a file or folder after a mechanism such as `types`, `errors`, or `internal`. Keep private helpers in their subject folder and out of `src/index.ts`, and add each one to `PACKAGE_PRIVATE_MODULES` in `.dependency-cruiser.cjs`. Platform, SQL, and driver imports belong in `src/adapters/`. Export named items through `src/index.ts`; do not use `export *` or add deep package exports. Define services with `Context.Service`. Service methods should return Effects with no requirements and capture their own dependencies.
 
 ## 3. Compose it in a use-case
 
@@ -35,7 +35,7 @@ A delivery function may return an Effect. The entry point that owns the runtime 
 
 ## 5. Test it
 
-Put tests in `src/tests/<file>.test.ts`. For `src/foo.ts`, write `src/tests/foo.test.ts`. Import the module under test from `../foo.js` (with `.js` extension). Use `@effect/vitest`, `it.effect`, and `it.layer` to provide services. Use `Effect.flip` to assert expected typed failures. Do not call `Effect.run*` or build a runtime by hand in tests.
+Put tests in `src/tests/<file>.test.ts`. For `src/<subject>/foo.ts`, write `src/tests/foo.test.ts`. Import the module under test from `../<subject>/foo.js` (with `.js` extension). Tests may not import a module in `PACKAGE_PRIVATE_MODULES`; test it through `src/index.ts`, or list it in `TEST_VISIBLE_MODULES` in `tests/package-private-modules.test.mjs` instead. Take Node platform layers from `src/adapters/tests/node-platform.test-support.ts`, as `packages/storage` does. Use `@effect/vitest`, `it.effect`, and `it.layer` to provide services. Use `Effect.flip` to assert expected typed failures. Do not call `Effect.run*` or build a runtime by hand in tests.
 
 ## 6. Verify it
 

@@ -1,9 +1,7 @@
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
-import * as NodePath from "@effect/platform-node/NodePath";
+import { NodeCrypto, NodeFileSystem, NodePath } from "../adapters/tests/node-platform.test-support";
 import { Catalog, WriterStateStore } from "@hosti/catalog";
 import { Effect, FileSystem, Layer, Path } from "effect";
-import { makeAgentConnectionStore, type TokenStore } from "../agent-connections";
+import { makeAgentConnectionStore, type TokenStore } from "../agent-connections/agent-connections";
 import { Identity, IdentityCrypto } from "../index";
 
 let sequence = 0;

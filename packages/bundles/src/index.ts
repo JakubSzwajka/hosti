@@ -1,10 +1,10 @@
-export { BundlesError, SharingWriteFailure } from "./bundles-error";
-export { acceptPush, storeRevision } from "./push";
-export type { RevisionSource, StoreRevisionInput } from "./push";
-export { removeBundle } from "./remove-bundle";
-export type { RemoveBundleInput } from "./remove-bundle";
-export { pruneRevisions } from "./retention";
-export type { PruneRevisionsInput, Pruned } from "./retention";
+export { BundlesError, SharingWriteFailure } from "./bundles-error/bundles-error";
+export { acceptPush, storeRevision } from "./push/push";
+export type { RevisionSource, StoreRevisionInput } from "./push/push";
+export { removeBundle } from "./remove-bundle/remove-bundle";
+export type { RemoveBundleInput } from "./remove-bundle/remove-bundle";
+export { pruneRevisions } from "./retention/retention";
+export type { PruneRevisionsInput, Pruned } from "./retention/retention";
 export {
   describeSharing,
   initialShareSlug,
@@ -14,5 +14,5 @@ export {
   setSharing,
   shareUrl,
   sharingBody,
-} from "./sharing";
-export type { SharingRow } from "./sharing";
+} from "./sharing/sharing";
+export type { SharingRow } from "./sharing/sharing";
