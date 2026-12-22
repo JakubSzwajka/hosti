@@ -34,10 +34,10 @@ Before handing off code, run `pnpm check` and `pnpm test`. Run `pnpm build` when
 - `packages/storage` is `@hosti/storage`, the Effect-backed bundle storage capability. Export through `src/index.ts`.
 - `packages/serving` is `@hosti/serving`, the Effect-backed bundle-serving capability.
 - Every workspace keeps its tests directly in `src/tests/`, next to the code they test. Web stylesheets live in `apps/web/src/app/_styles`.
-- A package's `src/` holds only `index.ts`, subject folders such as `packages/storage/src/archive/`, `adapters/`, and `tests/`. Do not add loose root files, `utils`/`helpers`/`misc`, or mechanism-named files and folders such as `types`, `errors`, or `internal`. Keep package-private modules in their subject folder and out of `src/index.ts`.
+- A package's `src/` holds only `index.ts`, subject folders such as `packages/storage/src/archive/`, `adapters/`, and `tests/`. Do not add loose root files, `utils`/`helpers`/`misc`, or mechanism-named files and folders such as `types`, `errors`, or `internal`. Keep package-private modules in their subject folder and out of `src/index.ts`, and add each one to `PACKAGE_PRIVATE_MODULES` in `.dependency-cruiser.cjs`. `tests/package-private-modules.test.mjs` fails when a module that `src/index.ts` does not re-export is in neither that list nor its `TEST_VISIBLE_MODULES` list.
 - Platform, SQL, and driver imports such as `@effect/platform-node` belong in `src/adapters/`. Package tests take the Node platform layers from `src/adapters/tests/node-platform.test-support.ts`.
 - Declare workspace dependencies by package name and use `workspace:<exact version>`. Do not import another workspace through a relative path.
-- Do not change `.dependency-cruiser.cjs` rules as part of routine feature work.
+- Do not change `.dependency-cruiser.cjs` rules as part of routine feature work. The one exception is adding a new package-private module to `PACKAGE_PRIVATE_MODULES`.
 
 ## Layers inside apps/web
 
