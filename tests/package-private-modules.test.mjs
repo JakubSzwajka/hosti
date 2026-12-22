@@ -31,7 +31,14 @@ const packageSources = (pkg) =>
 
 function resolveSpecifier(from, specifier) {
   const base = path.posix.join(path.posix.dirname(from), specifier);
-  const candidates = [base, `${base}.ts`, `${base}.tsx`, `${base}.mjs`, `${base}.js`, `${base}.jsx`];
+  const candidates = [
+    base,
+    `${base}.ts`,
+    `${base}.tsx`,
+    `${base}.mjs`,
+    `${base}.js`,
+    `${base}.jsx`,
+  ];
   if (base.endsWith(".js")) candidates.push(`${base.slice(0, -3)}.ts`);
   candidates.push(`${base}/index.ts`);
   const found = candidates.find((file) => fs.existsSync(path.join(repo, file)));
