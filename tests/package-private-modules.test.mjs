@@ -9,7 +9,7 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const config = createRequire(import.meta.url)(path.join(repo, ".dependency-cruiser.cjs"));
 const RULE = "tests-do-not-import-package-internals";
 const TEST_VISIBLE_MODULES = ["packages/identity/src/agent-connections/agent-connections.ts"];
-const SOURCE_FILE = /\.(?:[cm]?[jt]s|tsx)$/u;
+const SOURCE_FILE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
 const DECLARATION_FILE = /\.d\.[cm]?ts$/u;
 const NOT_A_CANDIDATE =
   /\/src\/(?:.*\/)?(?:tests?|__tests__)\/|\.(?:test|spec)\.[^/]+$|\/src\/adapters\//u;
@@ -31,7 +31,7 @@ const packageSources = (pkg) =>
 
 function resolveSpecifier(from, specifier) {
   const base = path.posix.join(path.posix.dirname(from), specifier);
-  const candidates = [base, `${base}.ts`, `${base}.tsx`, `${base}.mjs`, `${base}.js`];
+  const candidates = [base, `${base}.ts`, `${base}.tsx`, `${base}.mjs`, `${base}.js`, `${base}.jsx`];
   if (base.endsWith(".js")) candidates.push(`${base.slice(0, -3)}.ts`);
   candidates.push(`${base}/index.ts`);
   const found = candidates.find((file) => fs.existsSync(path.join(repo, file)));

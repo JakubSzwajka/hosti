@@ -37,7 +37,7 @@ Before handing off code, run `pnpm check` and `pnpm test`. Run `pnpm build` when
 - A package's `src/` holds only `index.ts`, subject folders such as `packages/storage/src/archive/`, `adapters/`, and `tests/`. Do not add loose root files, `utils`/`helpers`/`misc`, or mechanism-named files and folders such as `types`, `errors`, or `internal`. Keep package-private modules in their subject folder and out of `src/index.ts`, and add each one to `PACKAGE_PRIVATE_MODULES` in `.dependency-cruiser.cjs`. `tests/package-private-modules.test.mjs` fails when a module that `src/index.ts` does not re-export is in neither that list nor its `TEST_VISIBLE_MODULES` list.
 - Platform, SQL, and driver imports such as `@effect/platform-node` belong in `src/adapters/`. Package tests take the Node platform layers from `src/adapters/tests/node-platform.test-support.ts`.
 - Declare workspace dependencies by package name and use `workspace:<exact version>`. Do not import another workspace through a relative path.
-- Do not change `.dependency-cruiser.cjs` rules as part of routine feature work. The one exception is adding a new package-private module to `PACKAGE_PRIVATE_MODULES`.
+- Do not change `.dependency-cruiser.cjs` rules as part of routine feature work. The one exception is adding a new package-private module to `PACKAGE_PRIVATE_MODULES`. Moving a module from `PACKAGE_PRIVATE_MODULES` to `TEST_VISIBLE_MODULES` lets tests import it directly and weakens `tests-do-not-import-package-internals`, so it needs the repo owner's approval in the pull request.
 
 ## Layers inside apps/web
 
