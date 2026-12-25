@@ -31,17 +31,26 @@ export async function measureLiveMemory<T>(run: (checkpoint: () => Promise<void>
       });
     return active;
   };
-  const timer = setInterval(() => {
-    void checkpoint().catch((error: unknown) => {
-      samplingError = error;
-    });
-  }, 50);
+  // Wait after each GC: a fixed interval starves the upload when one GC takes longer than it.
+  let timer: NodeJS.Timeout | undefined;
+  const scheduleSample = () => {
+    timer = setTimeout(() => {
+      void checkpoint()
+        .catch((error: unknown) => {
+          samplingError = error;
+        })
+        .finally(() => {
+          if (uploading) scheduleSample();
+        });
+    }, 50);
+  };
+  scheduleSample();
   let value: T;
   try {
     value = await run(checkpoint);
   } finally {
     uploading = false;
-    clearInterval(timer);
+    clearTimeout(timer);
     await active;
   }
   await checkpoint();
@@ -59,7 +68,7 @@ export async function measureLiveMemory<T>(run: (checkpoint: () => Promise<void>
     arrayBuffersMetric: "post-major-GC live bytes",
     rssMetric: "raw diagnostic only",
     gc: "major",
-    intervalMs: 50,
+    pauseMs: 50,
     workerPid: process.pid,
   };
 }

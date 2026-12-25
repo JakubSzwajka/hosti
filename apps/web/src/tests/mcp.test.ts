@@ -196,7 +196,7 @@ describe("MCP tools and binary transfers", () => {
     const refusedCount = await upload(countGrant.url, files);
     expect(refusedCount.status).toBe(400);
     expect((await refusedCount.json()).error).toBe("too_many_files");
-  });
+  }, 120_000);
 
   it("refuses unsafe archives and expiry without moving current", async () => {
     await publish("mcp-race");
