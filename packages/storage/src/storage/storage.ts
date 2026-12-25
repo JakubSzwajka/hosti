@@ -1,13 +1,8 @@
-import { Context, Effect, FileSystem, Layer, Path, type Stream } from "effect";
+import { Context, Effect, FileSystem, Layer, Path, Semaphore, type Stream } from "effect";
 import * as Crypto from "effect/Crypto";
 import { ArchiveCodec } from "../archive/archive-codec";
 import type { StorageError } from "../storage-error/storage-error";
-import type {
-  ArchiveFormat,
-  StorageSink,
-  UnpackLimits,
-  UnpackStats,
-} from "../archive/archive-terms";
+import type { StorageSink, UnpackLimits, UnpackStats } from "../archive/archive-terms";
 import { safeEntryPath } from "../archive/entry-path";
 import {
   bundleDir,
@@ -16,7 +11,13 @@ import {
   resolveInsideEffect,
   revisionDir,
 } from "../revisions/paths";
-import { ensureEntryFile, writeRevision } from "../revisions/revisions";
+import {
+  ensureEntryFile,
+  type RevisionSource,
+  type StagedRevision,
+  withStagedRevision,
+  writeRevision,
+} from "../revisions/revisions";
 import { makeRevisionSink } from "../archive/revision-sink";
 import { unpackTarball } from "../archive/unpack";
 import { unpackZip } from "../archive/unzip";
@@ -45,14 +46,14 @@ export class Storage extends Context.Service<
       readonly limits?: Partial<UnpackLimits>;
     }): Effect.Effect<UnpackStats, StorageError>;
     ensureEntryFile(dir: string): Effect.Effect<void, StorageError>;
-    writeRevision(input: {
-      readonly bundlesRoot: string;
-      readonly bundleSlug: string;
-      readonly seq: number;
-      readonly source: Stream.Stream<Uint8Array, StorageError>;
-      readonly format?: ArchiveFormat;
-      readonly limits?: Partial<UnpackLimits>;
-    }): Effect.Effect<UnpackStats, StorageError>;
+    writeRevision(
+      input: RevisionSource & { readonly seq: number },
+    ): Effect.Effect<UnpackStats, StorageError>;
+    withStagedRevision<A, E, R>(
+      input: RevisionSource,
+      use: (staged: StagedRevision) => Effect.Effect<A, E, R>,
+    ): Effect.Effect<A, E | StorageError, R>;
+    readonly revisionNumberLock: Semaphore.Semaphore;
   }
 >()("@hosti/storage/Storage") {
   static readonly layer: Layer.Layer<
@@ -67,7 +68,10 @@ export class Storage extends Context.Service<
       const path = yield* Path.Path;
       const crypto = yield* Crypto.Crypto;
 
+      const revisionNumberLock = yield* Semaphore.make(1);
+
       const methods = Storage.of({
+        revisionNumberLock,
         bundleDir: (bundlesRoot, bundleSlug) =>
           Effect.succeed(bundleDir(path, bundlesRoot, bundleSlug)),
         revisionDir: (bundlesRoot, bundleSlug, seq) =>
@@ -87,6 +91,8 @@ export class Storage extends Context.Service<
         ensureEntryFile: (dir) => ensureEntryFile(fs, path, dir),
         writeRevision: (input) =>
           writeRevision({ archiveCodec, fileSystem: fs, path, crypto }, input),
+        withStagedRevision: (input, use) =>
+          withStagedRevision({ archiveCodec, fileSystem: fs, path, crypto }, input, use),
       });
       return methods;
     }),

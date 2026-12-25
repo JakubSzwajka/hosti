@@ -53,46 +53,45 @@ export const storeRevision = Effect.fn("Bundles.storeRevision")(function* (
 
   const catalog = yield* Catalog;
   const storage = yield* Storage;
-  const existing = yield* catalog.findBundle(input.slug).pipe(Effect.mapError(catalogBundlesError));
-  const seq = existing
-    ? yield* catalog.nextRevisionSeq(existing.id).pipe(Effect.mapError(catalogBundlesError))
-    : 1;
-  const { bundle, revision } = yield* Effect.uninterruptible(
-    Effect.gen(function* () {
-      const stats = yield* storage
-        .writeRevision({
-          bundlesRoot: input.bundlesRoot,
-          bundleSlug: input.slug,
-          seq,
-          source: input.source,
-          ...(input.format === undefined ? {} : { format: input.format }),
-          ...(input.limits === undefined ? {} : { limits: input.limits }),
-        })
-        .pipe(Effect.mapError(storageBundlesError));
-
-      const bundle =
-        existing ??
-        (yield* catalog
-          .createBundle({ slug: input.slug, title: input.title, collection })
-          .pipe(Effect.mapError(catalogBundlesError)));
-      if (existing) {
-        yield* catalog
-          .updateBundleMeta(existing.id, { title: input.title, collection })
-          .pipe(Effect.mapError(catalogBundlesError));
-      }
-
-      const revision = yield* catalog
-        .recordRevision({
-          bundleId: bundle.id,
-          seq,
-          byteSize: stats.byteSize,
-          fileCount: stats.fileCount,
-          pushedBy: writerName(input.pushedBy),
-        })
-        .pipe(Effect.mapError(catalogBundlesError));
-      return { bundle, revision };
-    }),
-  );
+  const { bundle, revision } = yield* storage
+    .withStagedRevision(
+      {
+        bundlesRoot: input.bundlesRoot,
+        bundleSlug: input.slug,
+        source: input.source,
+        ...(input.format === undefined ? {} : { format: input.format }),
+        ...(input.limits === undefined ? {} : { limits: input.limits }),
+      },
+      (staged) =>
+        storage.revisionNumberLock.withPermit(
+          Effect.uninterruptible(
+            Effect.gen(function* () {
+              const existing = yield* catalog.findBundle(input.slug);
+              const seq = existing ? yield* catalog.nextRevisionSeq(existing.id) : 1;
+              yield* staged.publish(seq);
+              const bundle =
+                existing ??
+                (yield* catalog.createBundle({ slug: input.slug, title: input.title, collection }));
+              if (existing) {
+                yield* catalog.updateBundleMeta(existing.id, { title: input.title, collection });
+              }
+              const revision = yield* catalog.recordRevision({
+                bundleId: bundle.id,
+                seq,
+                byteSize: staged.stats.byteSize,
+                fileCount: staged.stats.fileCount,
+                pushedBy: writerName(input.pushedBy),
+              });
+              return { bundle, revision };
+            }),
+          ),
+        ),
+    )
+    .pipe(
+      Effect.mapError((error) =>
+        error._tag === "StorageError" ? storageBundlesError(error) : catalogBundlesError(error),
+      ),
+    );
 
   yield* pruneRevisions({
     bundleSlug: input.slug,

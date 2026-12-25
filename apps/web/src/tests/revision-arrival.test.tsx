@@ -30,7 +30,11 @@ const BundleDetail = (await import("@/app/b/[slug]/page")).default;
 
 let dataDir: string;
 
-async function pageFor(slug: string, pushedBy: string | null): Promise<string> {
+async function pageFor(
+  slug: string,
+  pushedBy: string | null,
+  query: { share?: string } = {},
+): Promise<string> {
   const bundle = createBundle({ slug, title: slug });
   recordRevision({
     bundleId: bundle.id,
@@ -45,7 +49,7 @@ async function pageFor(slug: string, pushedBy: string | null): Promise<string> {
   return renderToStaticMarkup(
     await BundleDetail({
       params: Promise.resolve({ slug }),
-      searchParams: Promise.resolve({}),
+      searchParams: Promise.resolve(query),
     }),
   );
 }
@@ -96,5 +100,19 @@ describe("how a revision arrived, on the bundle page", () => {
     const named = metaLine(await pageFor("pushed-two", "ci"));
     const dots = (line: string) => line.split('<span class="dot">').length - 1;
     expect(dots(named)).toBe(dots(blank) + 1);
+  });
+});
+
+describe("the pin form after a refusal", () => {
+  it.each(["pin_required", "bad_pin"])("opens again after %s", async (share) => {
+    const html = await pageFor(`refused-${share.replace("_", "-")}`, "laptop", { share });
+    expect(html).toContain('name="pin"');
+    expect(html).toMatch(/<input[^>]*checked=""[^>]*value="pin"|value="pin"[^>]*checked=""/);
+  });
+
+  it("stays closed when nothing about a pin was refused", async () => {
+    expect(await pageFor("refused-mode", "laptop", { share: "bad_mode" })).not.toContain(
+      'name="pin"',
+    );
   });
 });

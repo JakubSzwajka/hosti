@@ -1,5 +1,5 @@
 import { ENTRY_FILE } from "@hosti/shared";
-import { Effect, type FileSystem, type Path } from "effect";
+import { Effect, type FileSystem, type Path, type Stream } from "effect";
 import type { Crypto } from "effect/Crypto";
 import type { ArchiveCodec } from "../archive/archive-codec";
 import { storageError, type StorageError } from "../storage-error/storage-error";
@@ -48,48 +48,69 @@ export const ensureEntryFile = Effect.fnUntraced(function* (
   );
 });
 
-export const writeRevision = Effect.fnUntraced(function* (
-  dependencies: {
-    readonly archiveCodec: ArchiveCodec["Service"];
-    readonly fileSystem: FileSystem.FileSystem;
-    readonly path: Path.Path;
-    readonly crypto: Crypto;
-  },
-  input: {
-    readonly bundlesRoot: string;
-    readonly bundleSlug: string;
-    readonly seq: number;
-    readonly source: import("effect").Stream.Stream<Uint8Array, StorageError>;
-    readonly format?: ArchiveFormat;
-    readonly limits?: Partial<UnpackLimits>;
-  },
-): Effect.fn.Return<UnpackStats, StorageError> {
-  const { archiveCodec, fileSystem: fs, path, crypto } = dependencies;
-  const dir = revisionDir(path, input.bundlesRoot, input.bundleSlug, input.seq);
-  const unpack = input.format === "zip" ? unpackZip : unpackTarball;
-  const preparation = Effect.gen(function* () {
-    yield* fs
-      .remove(dir, { recursive: true, force: true })
-      .pipe(Effect.mapError((cause) => storageError("storage_io", String(cause), 500)));
-    const stats = yield* unpack(archiveCodec, fs, path, input.source, dir, input.limits);
-    yield* ensureEntryFile(fs, path, dir);
-    return stats;
+export type RevisionSource = {
+  readonly bundlesRoot: string;
+  readonly bundleSlug: string;
+  readonly source: Stream.Stream<Uint8Array, StorageError>;
+  readonly format?: ArchiveFormat;
+  readonly limits?: Partial<UnpackLimits>;
+};
+
+export type StagedRevision = {
+  readonly stats: UnpackStats;
+  publish(seq: number): Effect.Effect<void, StorageError>;
+};
+
+type RevisionDependencies = {
+  readonly archiveCodec: ArchiveCodec["Service"];
+  readonly fileSystem: FileSystem.FileSystem;
+  readonly path: Path.Path;
+  readonly crypto: Crypto;
+};
+
+export const withStagedRevision = <A, E, R>(
+  { archiveCodec, fileSystem: fs, path, crypto }: RevisionDependencies,
+  input: RevisionSource,
+  use: (staged: StagedRevision) => Effect.Effect<A, E, R>,
+): Effect.Effect<A, E | StorageError, R> =>
+  Effect.gen(function* () {
+    const { bundlesRoot, bundleSlug } = input;
+    const id = yield* crypto.randomUUIDv4.pipe(
+      Effect.mapError((cause) => storageError("storage_io", String(cause), 500)),
+    );
+    const staging = path.join(bundleDir(path, bundlesRoot, bundleSlug), `.staging-${id}`);
+    const unpack = input.format === "zip" ? unpackZip : unpackTarball;
+    return yield* Effect.gen(function* () {
+      const stats = yield* unpack(archiveCodec, fs, path, input.source, staging, input.limits);
+      yield* ensureEntryFile(fs, path, staging);
+      return yield* use({
+        stats,
+        publish: (seq) =>
+          Effect.gen(function* () {
+            const dir = revisionDir(path, bundlesRoot, bundleSlug, seq);
+            yield* fs.remove(dir, { recursive: true, force: true }).pipe(
+              Effect.andThen(fs.rename(staging, dir)),
+              Effect.mapError((cause) => storageError("storage_io", String(cause), 500)),
+            );
+            yield* flipCurrent(fs, path, crypto, bundlesRoot, bundleSlug, seq).pipe(
+              Effect.tapError(() =>
+                removeUnpublishedRevision(fs, dir, currentLink(path, bundlesRoot, bundleSlug)),
+              ),
+            );
+          }).pipe(Effect.uninterruptible),
+      });
+    }).pipe(
+      Effect.ensuring(fs.remove(staging, { recursive: true, force: true }).pipe(Effect.orDie)),
+    );
   });
-  const stats = yield* preparation.pipe(
-    Effect.interruptible,
-    Effect.onExit((exit) =>
-      exit._tag === "Failure"
-        ? fs.remove(dir, { recursive: true, force: true }).pipe(Effect.orDie)
-        : Effect.void,
-    ),
+
+export const writeRevision = (
+  dependencies: RevisionDependencies,
+  input: RevisionSource & { readonly seq: number },
+): Effect.Effect<UnpackStats, StorageError> =>
+  withStagedRevision(dependencies, input, (staged) =>
+    staged.publish(input.seq).pipe(Effect.as(staged.stats)),
   );
-  yield* flipCurrent(fs, path, crypto, input.bundlesRoot, input.bundleSlug, input.seq).pipe(
-    Effect.tapError(() =>
-      removeUnpublishedRevision(fs, dir, currentLink(path, input.bundlesRoot, input.bundleSlug)),
-    ),
-  );
-  return stats;
-}, Effect.uninterruptible);
 
 function flipCurrent(
   fs: FileSystem.FileSystem,
