@@ -83,11 +83,7 @@ const OWN_CARD_PROPERTIES = new Set([
 
 function byteString(bytes: Uint8Array): string {
   // One char per byte, so an index into this string is a byte offset into the file.
-  let out = "";
-  for (let start = 0; start < bytes.length; start += 0x8000) {
-    out += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
-  }
-  return out;
+  return new TextDecoder("latin1").decode(bytes);
 }
 
 const WINDOWS_1252_C1 =
