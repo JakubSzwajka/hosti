@@ -8,8 +8,8 @@ No production release was proved in this PR. The coordinator performs these step
 
 1. Leave `HOSTI_AUTO_RELEASE_ENABLED` unset or `false`. Restrict the GitHub `prod` environment to the `main` branch.
 2. Cancel or drain all queued and running old **Create release** runs before the first Alchemy release. Never rerun old Dokploy workflow revisions.
-3. Set the required `prod` secrets. Retain `DOKPLOY_HOSTI_SERVICE` and the legacy service at zero replicas for preflight checks.
-4. Remove obsolete `DOKPLOY_API_KEY`, `DOKPLOY_BASE_URL`, and `DOKPLOY_APPLICATION_ID` deployment credentials and variables. Do not remove `DOKPLOY_HOSTI_SERVICE` or delete the legacy service without a separately reviewed check change.
+3. Set the required `prod` secrets. Retain `DOKPLOY_HOSTI_SERVICE` for preflight checks. The legacy service must be absent or at zero replicas.
+4. Remove obsolete `DOKPLOY_API_KEY`, `DOKPLOY_BASE_URL`, and `DOKPLOY_APPLICATION_ID` deployment credentials and variables. Do not remove `DOKPLOY_HOSTI_SERVICE` without a separately reviewed check change. Preflight uses it to refuse a release while old Hosti containers still run.
 5. Verify the live rollback image and both target CI images exist. Check the same resource IDs and shared state with a no-change Hosti stack plan.
 6. Wait for green main CI. Inspect a dry run, then run **Create release** manually on `main`.
 7. Verify app and landing health, any required encrypted S3 backup, the 60-second task stability check, and smoke checks.

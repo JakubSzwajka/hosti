@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs";
@@ -250,16 +250,17 @@ if (action === "plan") {
   const script = (name) => path.join(work, "scripts", name);
   return {
     state,
-    run: (name, extra = {}) => {
-      const result = spawnSync("bash", [script(name)], {
-        cwd: work,
-        encoding: "utf8",
-        env: { ...env, ...extra },
-        timeout: 30000,
-      });
-      result.output = result.stdout + result.stderr;
-      return result;
-    },
+    run: (name, extra = {}) =>
+      new Promise((resolve) => {
+        const child = execFile(
+          "bash",
+          [script(name)],
+          { cwd: work, env: { ...env, ...extra }, timeout: 30000 },
+          (error, stdout, stderr) =>
+            resolve({ status: error ? error.code : 0, stdout, stderr, output: stdout + stderr }),
+        );
+        child.stdin.end();
+      }),
     start: (name) =>
       spawn("bash", [script(name)], { cwd: work, env, stdio: ["ignore", "pipe", "pipe"] }),
     calls: () => (fs.existsSync(calls) ? fs.readFileSync(calls, "utf8").trim().split("\n") : []),
@@ -282,11 +283,11 @@ if (action === "plan") {
   };
 };
 
-const runLifecycle = (scenario = {}) => {
+const runLifecycle = async (scenario = {}) => {
   const fixture = lifecycleFixture(scenario);
   try {
-    const result = fixture.run(scenario.entry ?? "release-deploy.sh");
-    if (scenario.recover) result.recovery = fixture.run("release-recover.sh");
+    const result = await fixture.run(scenario.entry ?? "release-deploy.sh");
+    if (scenario.recover) result.recovery = await fixture.run("release-recover.sh");
     result.calls = fixture.calls();
     result.state = fixture.files();
     result.monitorPid = fixture.monitorPid();
@@ -311,12 +312,17 @@ const interruptLifecycle = async (blockAt, signal) => {
     assert.ok(fs.existsSync(blocked), output);
     controller.kill(signal);
     const callsBeforeOverlap = fixture.calls();
-    const overlapping = fixture.run("release-recover.sh", { RELEASE_RECOVERY_LOCK_SECONDS: "1" });
+    const overlapping = await fixture.run("release-recover.sh", {
+      RELEASE_RECOVERY_LOCK_SECONDS: "1",
+    });
     const callsAfterOverlap = fixture.calls();
     fs.writeFileSync(path.join(fixture.state, "unblock"), "");
     const [exit] = await closed;
     const interrupted = fixture.calls();
-    const recoveries = [fixture.run("release-recover.sh"), fixture.run("release-recover.sh")];
+    const recoveries = [
+      await fixture.run("release-recover.sh"),
+      await fixture.run("release-recover.sh"),
+    ];
     return {
       exit,
       output,
@@ -466,7 +472,7 @@ describe("Alchemy release plan gate", () => {
   });
 });
 
-describe("Alchemy release lifecycle", () => {
+describe("Alchemy release lifecycle", { concurrency: 3 }, () => {
   it("returns from dry run before production preflight or secret requirements", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hosti-dry-run-"));
     try {
@@ -483,14 +489,14 @@ describe("Alchemy release lifecycle", () => {
     }
   });
 
-  it("refuses preflight without manager control, local volume driver or legacy zero replicas", () => {
-    assert.equal(runLifecycle({ entry: "release-preflight.sh" }).status, 0);
+  it("refuses preflight without manager control, local volume driver or legacy zero replicas", async () => {
+    assert.equal((await runLifecycle({ entry: "release-preflight.sh" })).status, 0);
     for (const [scenario, message] of [
       [{ managerControl: "false" }, /Manager control preflight failed/],
       [{ volumeDriver: "nfs" }, /Data volume preflight failed/],
       [{ preflightFails: true }, /Legacy service still has replicas/],
     ]) {
-      const result = runLifecycle(scenario);
+      const result = await runLifecycle(scenario);
 
       assert.equal(result.status, 1, JSON.stringify(scenario));
       assert.match(result.stderr, message);
@@ -501,8 +507,8 @@ describe("Alchemy release lifecycle", () => {
     }
   });
 
-  it("runs gates in order from a digest-pinned live service through the actual app entry", () => {
-    const result = runLifecycle();
+  it("runs gates in order from a digest-pinned live service through the actual app entry", async () => {
+    const result = await runLifecycle();
 
     assert.equal(result.status, 0, summary(result));
     const calls = result.calls;
@@ -529,12 +535,12 @@ describe("Alchemy release lifecycle", () => {
     assert.doesNotMatch(result.output, leaks);
   });
 
-  it("deploys without a backup for non-schema changes or an explicit never override", () => {
+  it("deploys without a backup for non-schema changes or an explicit never override", async () => {
     for (const scenario of [
       { schemaChanged: false },
       { backupFails: true, env: { BACKUP_MODE: "never" } },
     ]) {
-      const result = runLifecycle(scenario);
+      const result = await runLifecycle(scenario);
       assert.equal(result.status, 0, summary(result));
       assert.ok(!result.calls.includes("backup-upload"));
       assert.ok(!result.calls.some((call) => call.startsWith("backup-copy")));
@@ -542,9 +548,9 @@ describe("Alchemy release lifecycle", () => {
     }
   });
 
-  it("verifies bare digest and version tagged live images as rollback targets", () => {
+  it("verifies bare digest and version tagged live images as rollback targets", async () => {
     for (const live of ["digest-only", "version"]) {
-      const result = runLifecycle({ live });
+      const result = await runLifecycle({ live });
 
       assert.equal(result.status, 0, `${live}: ${summary(result)}`);
       assert.equal(result.state.target_digest, `sha256:${appDigest}`);
@@ -552,7 +558,7 @@ describe("Alchemy release lifecycle", () => {
     }
   });
 
-  it("refuses automatic release without a verified live target before backup or deploy", () => {
+  it("refuses automatic release without a verified live target before backup or deploy", async () => {
     for (const scenario of [
       { live: "mismatch" },
       { liveHealth: "mismatch" },
@@ -561,7 +567,7 @@ describe("Alchemy release lifecycle", () => {
       { live: "no-tag" },
       { live: "off-main" },
     ]) {
-      const result = runLifecycle(scenario);
+      const result = await runLifecycle(scenario);
 
       assert.equal(result.status, 1, JSON.stringify(scenario));
       assert.ok(
@@ -572,12 +578,12 @@ describe("Alchemy release lifecycle", () => {
     }
   });
 
-  it("captures a recovery backup from the full live reference when health is unreachable", () => {
+  it("captures a recovery backup from the full live reference when health is unreachable", async () => {
     for (const scenario of [
       { live: "digest-only", liveHealth: "transport", redeploy: "v0.1.1" },
       { live: "tag-digest", liveHealth: "mismatch", redeploy: "v0.1.1" },
     ]) {
-      const result = runLifecycle(scenario);
+      const result = await runLifecycle(scenario);
 
       assert.equal(result.status, 0, `${JSON.stringify(scenario)} ${summary(result)}`);
       assert.match(
@@ -595,28 +601,28 @@ describe("Alchemy release lifecycle", () => {
     }
   });
 
-  it("does not deploy when the pre-deploy backup fails", () => {
-    const result = runLifecycle({ backupFails: true });
+  it("does not deploy when the pre-deploy backup fails", async () => {
+    const result = await runLifecycle({ backupFails: true });
 
     assert.equal(result.status, 1);
     assert.ok(!result.calls.some((call) => call.startsWith("app-deploy")));
     assert.doesNotMatch(result.output, leaks);
   });
 
-  it("refuses before app changes when the release budget cannot cover deploy and rollback", () => {
-    const result = runLifecycle({ env: { RELEASE_BUDGET_SECONDS: "600" } });
+  it("refuses before app changes when the release budget cannot cover deploy and rollback", async () => {
+    const result = await runLifecycle({ env: { RELEASE_BUDGET_SECONDS: "600" } });
 
     assert.equal(result.status, 1);
     assert.match(result.stderr, /budget cannot cover app deploy and rollback; no changes made/);
     assert.ok(!result.calls.some((call) => call.startsWith("app-deploy")));
   });
 
-  it("rolls a failed app update back through the same stack with a digest-equivalent reference", () => {
+  it("rolls a failed app update back through the same stack with a digest-equivalent reference", async () => {
     for (const [live, rollback] of [
       ["tag-digest", `${repo}@sha256:${appDigest}`],
       ["digest-only", `${repo}:prod-sha-${oldSha.slice(0, 12)}@sha256:${appDigest}`],
     ]) {
-      const result = runLifecycle({ live, appDeployFails: true, providerEarlyReturn: true });
+      const result = await runLifecycle({ live, appDeployFails: true, providerEarlyReturn: true });
 
       assert.equal(result.status, 1);
       assert.deepEqual(
@@ -632,9 +638,9 @@ describe("Alchemy release lifecycle", () => {
     }
   });
 
-  it("retries the other digest spelling when the provider skips an unchanged rollback reference", () => {
+  it("retries the other digest spelling when the provider skips an unchanged rollback reference", async () => {
     const first = `${repo}@sha256:${appDigest}`;
-    const result = runLifecycle({
+    const result = await runLifecycle({
       appDeployFails: true,
       providerEarlyReturn: true,
       storedOld: first,
@@ -656,8 +662,8 @@ describe("Alchemy release lifecycle", () => {
     assert.match(result.stdout, /App rollback verified/);
   });
 
-  it("rolls back app after failed health and leaves landing untouched", () => {
-    const result = runLifecycle({ appHealthFails: true, recover: true });
+  it("rolls back app after failed health and leaves landing untouched", async () => {
+    const result = await runLifecycle({ appHealthFails: true, recover: true });
 
     assert.equal(result.status, 1);
     assert.equal(result.calls.filter((call) => call.startsWith("app-deploy")).length, 2);
@@ -728,9 +734,9 @@ describe("Alchemy release lifecycle", () => {
     assert.match(repeat.stdout, /recovery not repeated/);
   });
 
-  it("rolls only landing back to its verified previous digest after landing failures", () => {
+  it("rolls only landing back to its verified previous digest after landing failures", async () => {
     for (const scenario of [{ landingDeployFails: true }, { landingHealthFails: true }]) {
-      const result = runLifecycle(scenario);
+      const result = await runLifecycle(scenario);
 
       assert.equal(result.status, 1, JSON.stringify(scenario));
       assert.equal(result.calls.filter((call) => call.startsWith("app-deploy")).length, 1);
@@ -743,8 +749,8 @@ describe("Alchemy release lifecycle", () => {
     }
   });
 
-  it("repairs a landing whose previous health is down using digest verification", () => {
-    const result = runLifecycle({ landingHealth: "down" });
+  it("repairs a landing whose previous health is down using digest verification", async () => {
+    const result = await runLifecycle({ landingHealth: "down" });
 
     assert.equal(result.status, 0, summary(result));
     assert.match(
@@ -754,9 +760,9 @@ describe("Alchemy release lifecycle", () => {
     assert.ok(result.calls.includes(`landing-deploy v0.1.1 ${repo}:landing-v0.1.1`));
   });
 
-  it("stops before app changes when the previous landing cannot be verified", () => {
+  it("stops before app changes when the previous landing cannot be verified", async () => {
     for (const scenario of [{ landingHealth: "mismatch" }, { landingAliasMismatch: true }]) {
-      const result = runLifecycle(scenario);
+      const result = await runLifecycle(scenario);
 
       assert.equal(result.status, 1, JSON.stringify(scenario));
       assert.match(
@@ -767,26 +773,9 @@ describe("Alchemy release lifecycle", () => {
         !result.calls.some((call) => call.startsWith("app-deploy") || call === "backup-upload"),
       );
     }
-    const recovery = runLifecycle({ landingHealth: "mismatch", redeploy: "v0.1.1" });
+    const recovery = await runLifecycle({ landingHealth: "mismatch", redeploy: "v0.1.1" });
     assert.equal(recovery.status, 0, summary(recovery));
     assert.match(recovery.stdout, /recovery continues without landing rollback/);
-  });
-
-  it("measures sampled public health pause apart from rollout and stops the monitor", () => {
-    const result = runLifecycle({ outageMs: 1200 });
-
-    assert.equal(result.status, 0, summary(result));
-    const pause = result.stdout.match(
-      /Observed public health pause: ([0-9.]+)s across 1 interval\(s\), \d+ of \d+ samples failed, sampled every 0\.05s/,
-    );
-    assert.ok(pause, result.stdout);
-    assert.ok(Number(pause[1]) >= 0.9 && Number(pause[1]) < 5, pause[1]);
-    assert.match(
-      result.stdout,
-      /Seconds from app deploy start to target health, 60s stability window and smoke: \d+/,
-    );
-    assert.ok(result.monitorPid > 0);
-    assert.throws(() => process.kill(result.monitorPid, 0));
   });
 
   it("keeps release scripts executable and syntactically valid", () => {
@@ -811,5 +800,24 @@ describe("Alchemy release lifecycle", () => {
       assert.ok(fs.statSync(file).mode & 0o111, `${name} is executable`);
       execFileSync("bash", ["-n", file]);
     }
+  });
+});
+
+describe("Alchemy release health pause", () => {
+  it("measures sampled public health pause apart from rollout and stops the monitor", async () => {
+    const result = await runLifecycle({ outageMs: 1200 });
+
+    assert.equal(result.status, 0, summary(result));
+    const pause = result.stdout.match(
+      /Observed public health pause: ([0-9.]+)s across 1 interval\(s\), \d+ of \d+ samples failed, sampled every 0\.05s/,
+    );
+    assert.ok(pause, result.stdout);
+    assert.ok(Number(pause[1]) >= 0.9 && Number(pause[1]) < 5, pause[1]);
+    assert.match(
+      result.stdout,
+      /Seconds from app deploy start to target health, 60s stability window and smoke: \d+/,
+    );
+    assert.ok(result.monitorPid > 0);
+    assert.throws(() => process.kill(result.monitorPid, 0));
   });
 });
