@@ -8,7 +8,12 @@ export type RemoveBundleInput = {
   bundlesRoot: string;
 };
 
-export const removeBundle = Effect.fn("Bundles.removeBundle")(function* ({
+export const removeBundle = Effect.fn("Bundles.removeBundle")(function* (input: RemoveBundleInput) {
+  const storage = yield* Storage;
+  return yield* storage.revisionNumberLock.withPermit(removeRowsAndFiles(input));
+});
+
+const removeRowsAndFiles = Effect.fn("Bundles.removeRowsAndFiles")(function* ({
   slug,
   bundlesRoot,
 }: RemoveBundleInput) {

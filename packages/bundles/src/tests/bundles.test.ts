@@ -3,8 +3,8 @@ import { assert, expect, it } from "@effect/vitest";
 import { CATALOG_UPLOAD, IdentityCrypto } from "@hosti/identity";
 import { Catalog, WriterStateStore } from "@hosti/catalog";
 import { ROTATED_ALPHABET, ROTATED_LENGTH } from "@hosti/shared";
-import { ArchiveCodec, Storage } from "@hosti/storage";
-import { Effect, FileSystem, Layer, Path, Ref, Stream } from "effect";
+import { ArchiveCodec, Storage, StorageError } from "@hosti/storage";
+import { Effect, Fiber, FileSystem, Layer, Path, Ref, Stream } from "effect";
 import {
   acceptPush,
   initialShareSlug,
@@ -272,6 +272,127 @@ it.effect("accepts a push, records its revision and builds the response", () =>
       });
       expect(bundle?.collection).toBe("reports");
       expect(revisions).toMatchObject([{ seq: 1, current: true, pushedBy: "@catalog" }]);
+    }),
+  ),
+);
+
+it.live("gives two simultaneous pushes to one bundle their own revisions", () =>
+  withBundleServices((bundlesRoot) =>
+    Effect.gen(function* () {
+      const catalog = yield* Catalog;
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const push = (delay: number) =>
+        acceptPush({
+          slug: "race-me",
+          source: Stream.fromEffect(Effect.sleep(delay).pipe(Effect.as(new Uint8Array([1])))),
+          format: "tar.gz",
+          title: null,
+          collection: null,
+          bundlesRoot,
+          baseUrl: "http://localhost:3000",
+          pushedBy: CATALOG_UPLOAD,
+        });
+      const responses = yield* Effect.all([push(60), push(20)], { concurrency: "unbounded" });
+      const bundle = yield* catalog.findBundle("race-me");
+      const revisions = bundle ? yield* catalog.revisionRecords(bundle.id) : [];
+
+      expect(responses.map((response) => response.revision).toSorted()).toEqual([1, 2]);
+      expect(revisions.map((revision) => revision.seq)).toEqual([2, 1]);
+      for (const seq of [1, 2]) {
+        expect(yield* fs.exists(path.join(bundlesRoot, "race-me", `r${seq}`, "index.html"))).toBe(
+          true,
+        );
+      }
+      expect(yield* fs.readLink(path.join(bundlesRoot, "race-me", "current"))).toBe("r2");
+    }),
+  ),
+);
+
+it.live("keeps a good push when a simultaneous push to the same bundle fails", () =>
+  withBundleServices((bundlesRoot) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const input = {
+        slug: "race-bad",
+        format: "tar.gz" as const,
+        title: null,
+        collection: null,
+        bundlesRoot,
+        baseUrl: "http://localhost:3000",
+        pushedBy: CATALOG_UPLOAD as typeof CATALOG_UPLOAD,
+      };
+      const good = acceptPush({
+        ...input,
+        source: Stream.fromEffect(Effect.sleep(20).pipe(Effect.as(new Uint8Array([1])))),
+      });
+      const bad = acceptPush({
+        ...input,
+        source: Stream.fromEffect(
+          Effect.sleep(60).pipe(
+            Effect.andThen(
+              Effect.fail(new StorageError({ code: "bad_archive", message: "bad", status: 400 })),
+            ),
+          ),
+        ),
+      }).pipe(Effect.flip);
+      yield* Effect.all([good, bad], { concurrency: "unbounded" });
+
+      expect(yield* fs.exists(path.join(bundlesRoot, "race-bad", "current", "index.html"))).toBe(
+        true,
+      );
+    }),
+  ),
+);
+
+it.live("lets a push finish while another push to the same bundle never ends", () =>
+  withBundleServices((bundlesRoot) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const push = (source: Stream.Stream<Uint8Array>) =>
+        acceptPush({
+          slug: "stalled",
+          source,
+          format: "tar.gz",
+          title: null,
+          collection: null,
+          bundlesRoot,
+          baseUrl: "http://localhost:3000",
+          pushedBy: CATALOG_UPLOAD,
+        });
+      const stalled = yield* Effect.forkChild(push(Stream.never));
+      yield* Effect.sleep(20);
+      const response = yield* push(Stream.make(new Uint8Array([1]))).pipe(Effect.timeout(2000));
+      yield* Fiber.interrupt(stalled);
+
+      expect(response.revision).toBe(1);
+      const left = yield* fs.readDirectory(path.join(bundlesRoot, "stalled"));
+      expect(left.toSorted()).toEqual(["current", "r1"]);
+    }),
+  ),
+);
+
+it.live("waits for a publishing push before it removes a bundle", () =>
+  withBundleServices((bundlesRoot) =>
+    Effect.gen(function* () {
+      const catalog = yield* Catalog;
+      const storage = yield* Storage;
+      yield* catalog.createBundle({ slug: "remove-later" });
+      const removal = yield* storage.revisionNumberLock.withPermit(
+        Effect.gen(function* () {
+          const waiting = yield* Effect.forkChild(
+            removeBundle({ slug: "remove-later", bundlesRoot }),
+          );
+          yield* Effect.sleep(50);
+          expect(yield* catalog.findBundle("remove-later")).not.toBeNull();
+          return waiting;
+        }),
+      );
+
+      expect(yield* Fiber.join(removal)).toBe(true);
+      expect(yield* catalog.findBundle("remove-later")).toBeNull();
     }),
   ),
 );

@@ -20,6 +20,7 @@ export function SharingIsland({
   token,
   hasRevision,
   refused,
+  pinRefused,
   replacingPin,
   confirmingRotate,
 }: {
@@ -31,12 +32,12 @@ export function SharingIsland({
   token: string;
   hasRevision: boolean;
   refused?: string | undefined;
+  pinRefused: boolean;
   replacingPin: boolean;
   confirmingRotate: boolean;
 }) {
   const form = useRef<HTMLFormElement>(null);
-  const startsOnPin = refused === "pin_required" || refused === "bad_pin";
-  const [selected, setSelected] = useState<SharingMode>(startsOnPin ? "pin" : mode);
+  const [selected, setSelected] = useState<SharingMode>(pinRefused ? "pin" : mode);
 
   function choose(next: SharingMode): void {
     setSelected(next);
@@ -58,7 +59,7 @@ export function SharingIsland({
               {CHOICES.map((choice) => {
                 const on = selected === choice.mode;
                 const pinChoice = choice.mode === "pin";
-                const editingPin = pinChoice && on && (!hasPin || replacingPin || startsOnPin);
+                const editingPin = pinChoice && on && (!hasPin || replacingPin || pinRefused);
                 return (
                   <div className="sharing-choice" data-on={on ? "" : undefined} key={choice.mode}>
                     <label>
@@ -93,7 +94,7 @@ export function SharingIsland({
                             <button className="btn" type="submit">
                               {hasPin ? "replace pin" : "set pin"}
                             </button>
-                            {hasPin ? (
+                            {hasPin || pinRefused ? (
                               <Link className="btn" href={`/b/${slug}#sharing`}>
                                 cancel
                               </Link>

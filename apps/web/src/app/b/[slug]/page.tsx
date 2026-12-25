@@ -129,6 +129,7 @@ export default async function BundleDetail({
         token={token}
         hasRevision={Boolean(current)}
         refused={query.share ? SHARE_REFUSALS[query.share] : undefined}
+        pinRefused={query.share === "pin_required" || query.share === "bad_pin"}
         replacingPin={query.pin === "replace"}
         confirmingRotate={query.rotate === "1"}
       />
