@@ -2,6 +2,8 @@
 
 Read [CONTEXT.md](./CONTEXT.md) before changing code. It defines Hosti's words and rules. See [CHECKS.md](./CHECKS.md) for what the tools enforce and what still needs review.
 
+When the work has a Desk task, start the branch name with its ref, such as `hosti-123-short-description`, or put `HOSTI-123` in the pull request title. Desk then links the pull request to the task by itself.
+
 ## Commands
 
 This repository uses pnpm 12 workspaces and Turborepo. `packageManager` pins pnpm 12.5.1. Use Corepack and do not add another package manager or lockfile.
