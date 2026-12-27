@@ -20,7 +20,7 @@ const landingDigest = digestOf("landing-manifest");
 const runtime = {
   HOSTI_SECRET: "fixture-secret-value",
   HOSTI_PUBLIC_URL: "https://hosti-private.kubaszwajka.com",
-  HOSTI_OWNER_PASSWORD_HASH: "fixture-password-hash",
+  HOSTI_OWNER_PASSWORD_HASH: `scrypt:16384:8:1:${"s".repeat(22)}:${"k".repeat(43)}`,
   CLERK_ISSUER: "https://issuer.fixture.invalid",
   HOSTI_OWNER_CLERK_USER_ID: "fixture-clerk-user",
   HOSTI_MCP_URL: "https://mcp.fixture.invalid/mcp",
@@ -622,6 +622,14 @@ describe("Alchemy release lifecycle", { concurrency: 3 }, () => {
     assert.equal(result.status, 1);
     assert.match(result.stderr, /budget cannot cover app deploy and rollback; no changes made/);
     assert.ok(!result.calls.some((call) => call.startsWith("app-deploy")));
+  });
+
+  it("refuses a malformed owner password hash before app changes", async () => {
+    const malformed = { ...runtime, HOSTI_OWNER_PASSWORD_HASH: "not-a-scrypt-hash" };
+    const result = await runLifecycle({ env: { HOSTI_RUNTIME_ENV: JSON.stringify(malformed) } });
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.stderr, /Alchemy plan failed/);
+    assert.ok(!result.calls.some((call) => call.startsWith("app-deploy ")));
   });
 
   it("rolls a failed app update back through the same stack with a digest-equivalent reference", async () => {

@@ -4,7 +4,7 @@ import { CATALOG_UPLOAD, IdentityCrypto } from "@hosti/identity";
 import { Catalog, WriterStateStore } from "@hosti/catalog";
 import { ROTATED_ALPHABET, ROTATED_LENGTH } from "@hosti/shared";
 import { ArchiveCodec, Storage, StorageError } from "@hosti/storage";
-import { Effect, Fiber, FileSystem, Layer, Path, Ref, Stream } from "effect";
+import { Deferred, Effect, Fiber, FileSystem, Layer, Path, Ref, Stream } from "effect";
 import {
   acceptPush,
   initialShareSlug,
@@ -39,12 +39,7 @@ const testArchiveCodec = ArchiveCodec.layer({
     ),
 });
 
-const platformLayer = Layer.mergeAll(
-  NodeCrypto.layer,
-  NodeFileSystem.layer,
-  NodePath.layer,
-  testArchiveCodec,
-);
+const platformLayer = Layer.mergeAll(NodeCrypto.layer, NodeFileSystem.layer, NodePath.layer);
 
 type BundleServices =
   | Catalog
@@ -71,6 +66,7 @@ function testIdentityCrypto(randomInt: (maxExclusive: number) => number = () => 
 function withBundleServices<A, E>(
   test: (bundlesRoot: string) => Effect.Effect<A, E, BundleServices>,
   identityCryptoLayer: Layer.Layer<IdentityCrypto> = testIdentityCrypto(),
+  archiveCodecLayer: Layer.Layer<ArchiveCodec> = testArchiveCodec,
 ) {
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -85,7 +81,7 @@ function withBundleServices<A, E>(
       Catalog.layer(dataDir, schemaSql).pipe(Layer.provide(WriterStateStore.memory())),
       Storage.layer,
       identityCryptoLayer,
-    ).pipe(Layer.provideMerge(platformLayer));
+    ).pipe(Layer.provideMerge(Layer.merge(platformLayer, archiveCodecLayer)));
     return yield* test(bundlesRoot).pipe(Effect.provide(servicesLayer));
   }).pipe(Effect.provide(platformLayer));
 }
@@ -372,6 +368,67 @@ it.live("lets a push finish while another push to the same bundle never ends", (
       expect(left.toSorted()).toEqual(["current", "r1"]);
     }),
   ),
+);
+
+it.live("publishes every file of a push when its bundle is deleted while it unpacks", () =>
+  Effect.gen(function* () {
+    const halfUnpacked = yield* Deferred.make<void>();
+    const deleted = yield* Deferred.make<void>();
+    const file = (path: string) => ({
+      path,
+      kind: "file" as const,
+      size: page.length,
+      content: Stream.make(page),
+    });
+    const pausingCodec = ArchiveCodec.layer({
+      gunzip: (source) => source,
+      inflateRaw: (source) => source,
+      tarEntries: () =>
+        Stream.concat(
+          Stream.make(file("assets/a.css")),
+          Stream.fromEffect(
+            Deferred.succeed(halfUnpacked, undefined).pipe(
+              Effect.andThen(Deferred.await(deleted)),
+              Effect.as(file("index.html")),
+            ),
+          ),
+        ),
+    });
+
+    yield* withBundleServices(
+      (bundlesRoot) =>
+        Effect.gen(function* () {
+          const catalog = yield* Catalog;
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          yield* catalog.createBundle({ slug: "deleted-midway" });
+          const push = yield* Effect.forkChild(
+            acceptPush({
+              slug: "deleted-midway",
+              source: Stream.make(new Uint8Array([1])),
+              format: "tar.gz",
+              title: null,
+              collection: null,
+              bundlesRoot,
+              baseUrl: "http://localhost:3000",
+              pushedBy: CATALOG_UPLOAD,
+            }),
+          );
+          yield* Deferred.await(halfUnpacked);
+          expect(yield* removeBundle({ slug: "deleted-midway", bundlesRoot })).toBe(true);
+          yield* Deferred.succeed(deleted, undefined);
+          const response = yield* Fiber.join(push);
+
+          expect(response.revision).toBe(1);
+          const current = path.join(bundlesRoot, "deleted-midway", "current");
+          expect(yield* fs.exists(path.join(current, "index.html"))).toBe(true);
+          expect(yield* fs.exists(path.join(current, "assets", "a.css"))).toBe(true);
+          expect(yield* fs.readDirectory(bundlesRoot)).toEqual(["deleted-midway"]);
+        }),
+      testIdentityCrypto(),
+      pausingCodec,
+    );
+  }),
 );
 
 it.live("waits for a publishing push before it removes a bundle", () =>

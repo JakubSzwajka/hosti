@@ -145,6 +145,9 @@ pnpm --silent owner:hash`, or the same with `docker run --rm -i` and no `-t`.
 
 Paste the output as `HOSTI_OWNER_PASSWORD_HASH`, in single quotes.
 
+A new password alone does not end sessions that are already open. To end them,
+change `HOSTI_SECRET` too. That also shuts every unlocked pin link.
+
 ### Upgrading to v0.4.0
 
 `v0.4.0` replaces `HOSTI_OWNER_PASSWORD` with `HOSTI_OWNER_PASSWORD_HASH`. The
