@@ -82,9 +82,10 @@ it.layer(testIdentityLayer)("Identity", (identityTest) => {
     Effect.gen(function* () {
       const identity = yield* Identity;
       const limiter = yield* identity.createLoginLimiter({ maxAttempts: 2, lockMs: 1000 });
-      expect((yield* limiter.fail("caller")).allowed).toBe(true);
-      const locked = yield* limiter.fail("caller");
-      expect(locked).toEqual({ allowed: false, retryAfterSeconds: 1 });
+      expect((yield* limiter.attempt("caller")).allowed).toBe(true);
+      const locked = yield* limiter.attempt("caller");
+      expect(locked).toEqual({ admitted: true, allowed: false, retryAfterSeconds: 1 });
+      expect((yield* limiter.attempt("caller")).admitted).toBe(false);
       yield* TestClock.adjust(1001);
       expect((yield* limiter.check("caller")).allowed).toBe(true);
     }),

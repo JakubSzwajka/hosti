@@ -122,15 +122,15 @@ export async function unlockResponse(
 
   const limiter = pinLimiter();
   const key = pinKey(request.headers, parsed.shareSlug);
-  if (!runIdentitySync(() => limiter.check(key)).allowed) return backToGate(next, "locked");
+  const attempt = runIdentitySync(() => limiter.attempt(key));
+  if (!attempt.admitted) return backToGate(next, "locked");
 
   const supplied = form.get("pin");
   const right =
     typeof supplied === "string" &&
     (await runIdentityPromise((identity) => identity.verifyPin(supplied, pinHash)));
   if (!right) {
-    const verdict = runIdentitySync(() => limiter.fail(key));
-    return backToGate(next, verdict.allowed ? "wrong" : "locked");
+    return backToGate(next, attempt.allowed ? "wrong" : "locked");
   }
 
   runIdentitySync(() => limiter.succeed(key));

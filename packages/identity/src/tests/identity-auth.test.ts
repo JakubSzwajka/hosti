@@ -196,9 +196,9 @@ it.layer(testIdentityLayer)("Identity auth", (identityTest) => {
     Effect.gen(function* () {
       const identity = yield* Identity;
       const limiter = yield* identity.createLoginLimiter({ maxAttempts: 3, lockMs: 60_000 });
-      expect((yield* limiter.fail("1.2.3.4", 1000)).allowed).toBe(true);
-      expect((yield* limiter.fail("1.2.3.4", 1001)).allowed).toBe(true);
-      const third = yield* limiter.fail("1.2.3.4", 1002);
+      expect((yield* limiter.attempt("1.2.3.4", 1000)).allowed).toBe(true);
+      expect((yield* limiter.attempt("1.2.3.4", 1001)).allowed).toBe(true);
+      const third = yield* limiter.attempt("1.2.3.4", 1002);
       expect(third.allowed).toBe(false);
       expect(third.allowed === false && third.retryAfterSeconds).toBeLessThanOrEqual(60);
       expect((yield* limiter.check("1.2.3.4", 1003)).allowed).toBe(false);
@@ -209,8 +209,8 @@ it.layer(testIdentityLayer)("Identity auth", (identityTest) => {
     Effect.gen(function* () {
       const identity = yield* Identity;
       const limiter = yield* identity.createLoginLimiter({ maxAttempts: 2 });
-      yield* limiter.fail("1.2.3.4", 1000);
-      yield* limiter.fail("1.2.3.4", 1001);
+      yield* limiter.attempt("1.2.3.4", 1000);
+      yield* limiter.attempt("1.2.3.4", 1001);
 
       expect((yield* limiter.check("1.2.3.4", 1002)).allowed).toBe(false);
       expect((yield* limiter.check("5.6.7.8", 1002)).allowed).toBe(true);
@@ -221,9 +221,9 @@ it.layer(testIdentityLayer)("Identity auth", (identityTest) => {
     Effect.gen(function* () {
       const identity = yield* Identity;
       const limiter = yield* identity.createLoginLimiter({ maxAttempts: 2, windowMs: 1000 });
-      yield* limiter.fail("1.2.3.4", 1000);
+      yield* limiter.attempt("1.2.3.4", 1000);
 
-      expect((yield* limiter.fail("1.2.3.4", 3000)).allowed).toBe(true);
+      expect((yield* limiter.attempt("1.2.3.4", 3000)).allowed).toBe(true);
     }),
   );
 
@@ -232,7 +232,7 @@ it.layer(testIdentityLayer)("Identity auth", (identityTest) => {
       const identity = yield* Identity;
       const limiter = yield* identity.createLoginLimiter({ maxAttempts: 1, lockMs: 1000 });
 
-      expect((yield* limiter.fail("1.2.3.4", 1000)).allowed).toBe(false);
+      expect((yield* limiter.attempt("1.2.3.4", 1000)).allowed).toBe(false);
       expect((yield* limiter.check("1.2.3.4", 2001)).allowed).toBe(true);
     }),
   );
@@ -241,10 +241,10 @@ it.layer(testIdentityLayer)("Identity auth", (identityTest) => {
     Effect.gen(function* () {
       const identity = yield* Identity;
       const limiter = yield* identity.createLoginLimiter({ maxAttempts: 2 });
-      yield* limiter.fail("1.2.3.4", 1000);
+      yield* limiter.attempt("1.2.3.4", 1000);
       yield* limiter.succeed("1.2.3.4");
 
-      expect((yield* limiter.fail("1.2.3.4", 1001)).allowed).toBe(true);
+      expect((yield* limiter.attempt("1.2.3.4", 1001)).allowed).toBe(true);
     }),
   );
 });

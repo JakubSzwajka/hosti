@@ -44,6 +44,48 @@ describe("the attempt budget", () => {
     expect(withTheRightPin.headers.get("set-cookie")).toBeNull();
   });
 
+  it("shares the budget between pins sent at the same moment", async () => {
+    const link = await opened("sent-together", { pin: "4821" });
+    const caller = { "x-forwarded-for": "203.0.113.8" };
+    const pins = [...Array.from({ length: 30 }, () => "0000"), "4821"];
+
+    const answers = await Promise.all(
+      pins.map((pin) => unlock(link, { pin, next: `/v/${link}/` }, caller)),
+    );
+    const locations = answers.map((answer) => answer.headers.get("location"));
+    expect(locations.filter((to) => to === `/v/${link}/?pin=wrong`)).toHaveLength(9);
+    expect(locations.filter((to) => to === `/v/${link}/?pin=locked`)).toHaveLength(22);
+    expect(locations.at(-1)).toBe(`/v/${link}/?pin=locked`);
+    expect(answers.filter((answer) => answer.headers.has("set-cookie"))).toEqual([]);
+  });
+
+  it("lets several guests behind one address in at the same moment", async () => {
+    const link = await opened("guests-together", { pin: "4821" });
+    const caller = { "x-forwarded-for": "203.0.113.10" };
+    for (let round = 0; round < 3; round += 1) {
+      const answers = await Promise.all(
+        Array.from({ length: 8 }, () => unlock(link, { pin: "4821", next: `/v/${link}/` }, caller)),
+      );
+      expect(answers.filter((answer) => answer.headers.has("set-cookie"))).toHaveLength(8);
+    }
+  });
+
+  it("opens for the right pin on the tenth attempt and starts the count again", async () => {
+    const link = await opened("last-attempt", { pin: "4821" });
+    const caller = { "x-forwarded-for": "203.0.113.9" };
+    for (let attempt = 0; attempt < 9; attempt += 1) {
+      await unlock(link, { pin: "0000", next: `/v/${link}/` }, caller);
+    }
+    const tenth = await unlock(link, { pin: "4821", next: `/v/${link}/` }, caller);
+    expect(tenth.headers.get("location")).toBe(`/v/${link}/`);
+    expect(tenth.headers.get("set-cookie")).toContain(unlockCookieName(link));
+
+    for (let attempt = 0; attempt < 9; attempt += 1) {
+      const next = await unlock(link, { pin: "0000", next: `/v/${link}/` }, caller);
+      expect(next.headers.get("location")).toBe(`/v/${link}/?pin=wrong`);
+    }
+  });
+
   it("leaves another caller alone", async () => {
     const link = await opened("one-bad-caller", { pin: "4821" });
     const noisy = { "x-forwarded-for": "198.51.100.1" };
