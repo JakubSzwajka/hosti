@@ -7,7 +7,14 @@ export { OWNER_PASSWORD_HASH_VAR, SECRET_VAR } from "./auth/config";
 export { isOwnerPasswordHash, OWNER_PASSWORD_HASH_PATTERN } from "./auth/owner-password";
 export type { AdminSecrets } from "./auth/config";
 export { DEFAULT_LIMITS, PIN_LIMITS } from "./auth/rate-limit";
-export type { Attempt, EffectLoginLimiter, LimiterOptions, Verdict } from "./auth/rate-limit";
+export type {
+  Attempt,
+  Caller,
+  CallerLimiter,
+  EffectLoginLimiter,
+  LimiterOptions,
+  Verdict,
+} from "./auth/rate-limit";
 export { SESSION_MAX_AGE_SECONDS } from "./auth/session";
 export type { AdminSession } from "./auth/session";
 export { LoginThrottle } from "./identity/login-throttle";

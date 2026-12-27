@@ -78,6 +78,33 @@ it.layer(testIdentityLayer)("Identity", (identityTest) => {
     }),
   );
 
+  identityTest.effect(
+    "bounds many visitors behind one peer without counting them during its lock",
+    () =>
+      Effect.gen(function* () {
+        const identity = yield* Identity;
+        const limiter = yield* identity.createCallerLimiter({ maxAttempts: 2, lockMs: 1000 });
+        const guest = { visitor: "guest", peer: "edge" };
+        for (let visitor = 0; visitor < 9; visitor += 1) {
+          const counted = yield* limiter.attempt({ visitor: `visitor-${visitor}`, peer: "edge" });
+          expect(counted).toEqual({ admitted: true, allowed: true });
+        }
+        expect(yield* limiter.attempt({ visitor: "last", peer: "edge" })).toMatchObject({
+          admitted: true,
+          allowed: false,
+        });
+        for (let retry = 0; retry < 3; retry += 1) {
+          expect((yield* limiter.attempt(guest)).admitted).toBe(false);
+        }
+        expect((yield* limiter.check(guest)).allowed).toBe(false);
+        expect((yield* limiter.check({ visitor: "guest", peer: "other" })).allowed).toBe(true);
+        yield* TestClock.adjust(1001);
+        expect(yield* limiter.attempt(guest)).toEqual({ admitted: true, allowed: true });
+        yield* limiter.succeed(guest);
+        expect((yield* limiter.attempt(guest)).allowed).toBe(true);
+      }),
+  );
+
   identityTest.effect("locks a caller and releases the lock after its timer", () =>
     Effect.gen(function* () {
       const identity = yield* Identity;
