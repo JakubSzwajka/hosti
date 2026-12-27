@@ -78,7 +78,8 @@ export const withStagedRevision = <A, E, R>(
     const id = yield* crypto.randomUUIDv4.pipe(
       Effect.mapError((cause) => storageError("storage_io", String(cause), 500)),
     );
-    const staging = path.join(bundleDir(path, bundlesRoot, bundleSlug), `.staging-${id}`);
+    // Outside the bundle folder, so deleting the bundle cannot take a running push's files with it.
+    const staging = path.join(bundlesRoot, `.staging-${id}`);
     const unpack = input.format === "zip" ? unpackZip : unpackTarball;
     return yield* Effect.gen(function* () {
       const stats = yield* unpack(archiveCodec, fs, path, input.source, staging, input.limits);
@@ -89,6 +90,7 @@ export const withStagedRevision = <A, E, R>(
           Effect.gen(function* () {
             const dir = revisionDir(path, bundlesRoot, bundleSlug, seq);
             yield* fs.remove(dir, { recursive: true, force: true }).pipe(
+              Effect.andThen(fs.makeDirectory(path.dirname(dir), { recursive: true })),
               Effect.andThen(fs.rename(staging, dir)),
               Effect.mapError((cause) => storageError("storage_io", String(cause), 500)),
             );
