@@ -1,5 +1,5 @@
 const path = require("node:path");
-const { layout } = require("@house-rules/rules/dependency-cruiser");
+const { TEST_PATH, WORKSPACE_RULES } = require("./scripts/rules/workspace-layout.cjs");
 
 const CLI_ROOT = "^apps/cli(?:/|$)";
 const CLI_SOURCE_ROOT = "^apps/cli/src(?:/|$)";
@@ -8,7 +8,6 @@ const CLI_DELIVERY_ROOT = "^apps/cli/src/delivery(?:/|$)";
 const APP_DELIVERY_ROOT = "^apps/[^/]+/src/app(?:/|$)";
 const APP_SERVER_ROOT = "^apps/[^/]+/src/server(?:/|$)";
 const APP_USE_CASES_ROOT = "^apps/[^/]+/src/use-cases(?:/|$)";
-const WEB_NEXT_ENV_DECLARATION = "^apps/web/next-env[.]d[.]ts$";
 const WEB_DELIVERY_ROOT = "^apps/web/src/app(?:/|$)";
 const WEB_SERVER_ROOT = "^apps/web/src/server(?:/|$)";
 const WEB_DELIVERY_SERVER_GLUE =
@@ -19,7 +18,6 @@ const WEB_TEST_SERVER_ALLOWLIST =
   "^apps/web/src/server/(?:runtime[.]ts|config[.]ts|auth/(?:config|cookie)[.]ts)$";
 const WEB_DOMAIN_ADAPTERS =
   "^apps/web/src/server/(?:catalog[.]ts|db(?:/|$)|storage(?:/|$)|sharing[.]ts|push[.]ts|retention[.]ts|remove-bundle[.]ts|push-tokens[.]ts|share-pin[.]ts|minted-secret[.]ts|auth/(?:session|rate-limit)[.]ts)$";
-const TEST_PATH = "(?:^|/)(?:tests?|__tests__)(?:/|$)|[.](?:test|spec)[.][^/]+$";
 const PACKAGE_PRIVATE_MODULES = [
   "bundles/src/bundles-error/bundles-error-mapping.ts",
   "catalog/src/catalog-error/catalog-errors.ts",
@@ -148,35 +146,21 @@ const HOSTI_RULES = [
   },
 ];
 
-function houseRule(config, name) {
-  const found = config.forbidden.find((rule) => rule.name === name);
-  if (found === undefined) throw new Error(`house-rules layout() has no rule named ${name}`);
-  return found;
-}
-
-function hostiLayout() {
-  const config = layout({ scope: "@hosti/", host: "next", testsDir: "tests" });
-
-  // Scripts and configs outside src/ must not import tests either.
-  houseRule(config, "production-does-not-import-tests").from = { pathNot: TEST_PATH };
-
-  // next-env.d.ts references generated .next types that are excluded from the cruise.
-  houseRule(config, "no-unresolved-imports").from = { pathNot: WEB_NEXT_ENV_DECLARATION };
-
-  config.forbidden.push(...HOSTI_LAYER_RULES, ...HOSTI_RULES);
-
-  const { enhancedResolveOptions } = config.options;
-  config.options = {
-    ...config.options,
+module.exports = {
+  forbidden: [...WORKSPACE_RULES, ...HOSTI_LAYER_RULES, ...HOSTI_RULES],
+  options: {
+    parser: "swc",
+    exclude: {
+      path: "^(?!.*node_modules/)(?:|.*/)(?:dist|coverage|generated|[.]turbo|[.]agent_sources|[.]next)(?:/|$)",
+    },
+    doNotFollow: { path: "(?:^|/)node_modules(?:/|$)" },
+    skipAnalysisNotInRules: true,
+    tsPreCompilationDeps: "specify",
+    enhancedResolveOptions: {
+      exportsFields: ["exports"],
+      conditionNames: ["types", "import", "require", "node", "default"],
+    },
     baseDir: __dirname,
     tsConfig: { fileName: path.join(__dirname, "apps/web/tsconfig.json") },
-    enhancedResolveOptions: {
-      ...enhancedResolveOptions,
-      // `types` first resolves @hosti/catalog/schema to its public entry, as its exports map declares.
-      conditionNames: ["types", ...enhancedResolveOptions.conditionNames],
-    },
-  };
-  return config;
-}
-
-module.exports = hostiLayout();
+  },
+};

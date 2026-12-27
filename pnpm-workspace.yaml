@@ -11,10 +11,11 @@ minimumReleaseAgeExclude:
   - effect@4.0.0-rc.117
   - "@effect/vitest@4.0.0-rc.117"
 
-# The ESLint parser needs its own TypeScript because its peer range excludes the workspace compiler.
+# ESLint reads TypeScript through a parser whose peer range excludes the workspace compiler.
 packageExtensions:
-  "@house-rules/rules":
+  eslint:
     dependencies:
+      "@typescript-eslint/parser": 8.70.1
       typescript: 6.0.3
 
 allowBuilds:

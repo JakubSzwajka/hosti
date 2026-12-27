@@ -13,6 +13,14 @@ The hook-bypass fence is adapted from rat-stack by Joel Hooks
 
 The adapted files retain their SPDX and copyright headers where present.
 
+The local lint, comment, pin and layout checks are adapted from
+@house-rules/rules 0.22.0 (https://github.com/JakubSzwajka/house-rules,
+packages/rules), copyright 2026 Jakub Szwajka, MIT License (the same text as
+this repository's LICENSE):
+
+- scripts/rules (rule scripts and the workspace layout rules)
+- biome.json and tsconfig.base.json (preset settings)
+
 rat-stack is distributed under the following license:
 
 MIT License
