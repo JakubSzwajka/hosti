@@ -20,9 +20,11 @@ export const PIN_LIMITS: LimiterOptions = {
 
 export type Verdict = { allowed: true } | { allowed: false; retryAfterSeconds: number };
 
+export type Attempt = Verdict & { admitted: boolean };
+
 export type EffectLoginLimiter = {
   check(key: string, now?: number): Effect.Effect<Verdict>;
-  fail(key: string, now?: number): Effect.Effect<Verdict>;
+  attempt(key: string, now?: number): Effect.Effect<Attempt>;
   succeed(key: string): Effect.Effect<void>;
 };
 
@@ -60,7 +62,8 @@ export function makeLoginLimiter(
       });
     });
 
-    const fail = Effect.fn("Identity.loginLimiter.fail")(function* (
+    // Counts before the slow hash runs, so simultaneous attempts share one budget.
+    const attempt = Effect.fn("Identity.loginLimiter.attempt")(function* (
       key: string,
       suppliedNow?: number,
     ) {
@@ -72,17 +75,22 @@ export function makeLoginLimiter(
           failures: previous.failures.filter((at) => now - at < limits.windowMs),
           lockedUntil: previous.lockedUntil,
         };
-        entry.failures.push(now);
+        const admitted = entry.lockedUntil <= now;
+        if (admitted) entry.failures.push(now);
         if (entry.failures.length >= limits.maxAttempts) {
           entry.lockedUntil = now + limits.lockMs;
           entry.failures = [];
         }
         next.set(key, entry);
-        const verdict: Verdict =
+        const counted: Attempt =
           entry.lockedUntil > now
-            ? { allowed: false, retryAfterSeconds: Math.ceil((entry.lockedUntil - now) / 1000) }
-            : { allowed: true };
-        return [verdict, next];
+            ? {
+                admitted,
+                allowed: false,
+                retryAfterSeconds: Math.ceil((entry.lockedUntil - now) / 1000),
+              }
+            : { admitted, allowed: true };
+        return [counted, next];
       });
     });
 
@@ -94,6 +102,6 @@ export function makeLoginLimiter(
       });
     });
 
-    return { check, fail, succeed };
+    return { check, attempt, succeed };
   });
 }

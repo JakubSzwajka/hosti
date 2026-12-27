@@ -17,11 +17,13 @@ export const login = Effect.fn("login")(function* (
   const limiter = yield* LoginThrottle;
   const secrets = yield* identity.adminSecrets;
   if (!secrets) return { status: "unconfigured" };
+  const attempt = yield* limiter.attempt(caller);
+  if (!attempt.admitted) return { status: "locked" };
   if (
     typeof password !== "string" ||
     !(yield* identity.verifyOwnerPassword(password, secrets.passwordHash))
   ) {
-    return { status: failureStatus(yield* limiter.fail(caller)) };
+    return { status: failureStatus(attempt) };
   }
 
   yield* limiter.succeed(caller);
