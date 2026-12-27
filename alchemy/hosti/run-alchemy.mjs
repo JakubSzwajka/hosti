@@ -3,9 +3,8 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import { OWNER_HASH_PATTERN } from "../../apps/web/scripts/env-check.mjs";
 import { runtimeEnvironment } from "./runtime.mjs";
-
-const ownerHashPattern = /^scrypt:16384:8:1:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{43}$/;
 
 function privateDirectory(path, tighten = false) {
   mkdirSync(path, { recursive: true, mode: 0o700 });
@@ -29,7 +28,7 @@ function checkedLink(path, target) {
 
 try {
   const runtime = runtimeEnvironment(process.env.HOSTI_RUNTIME_ENV);
-  if (!ownerHashPattern.test(runtime.HOSTI_OWNER_PASSWORD_HASH.trim())) {
+  if (!OWNER_HASH_PATTERN.test(runtime.HOSTI_OWNER_PASSWORD_HASH.trim())) {
     throw new Error("Malformed HOSTI_OWNER_PASSWORD_HASH");
   }
   const values = [

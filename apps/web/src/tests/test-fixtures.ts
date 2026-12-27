@@ -208,3 +208,15 @@ export function metaTags(html: string): Map<string, string> {
   }
   return found;
 }
+
+export function countedBody(): { body: ReadableStream<Uint8Array>; taken: () => number } {
+  let taken = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (taken === 1024) return controller.close();
+      taken += 1;
+      controller.enqueue(new Uint8Array(1024).fill(32));
+    },
+  });
+  return { body, taken: () => taken };
+}

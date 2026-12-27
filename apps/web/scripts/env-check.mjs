@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const OWNER_HASH_VAR = "HOSTI_OWNER_PASSWORD_HASH";
 const OBSOLETE_OWNER_VAR = "HOSTI_OWNER_PASSWORD";
 const SECRET_VARS = [OWNER_HASH_VAR, "HOSTI_SECRET"];
-const OWNER_HASH_PATTERN = /^scrypt:16384:8:1:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{43}$/;
+export const OWNER_HASH_PATTERN = /^scrypt:16384:8:1:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{43}$/;
 const PLAIN_VARS = ["HOSTI_DATA_DIR", "HOSTI_PUBLIC_URL", "PORT"];
 
 const WHITESPACE_NAMES = {

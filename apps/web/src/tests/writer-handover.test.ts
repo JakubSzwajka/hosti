@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { tarFixture, useTempDataDir } from "./test-fixtures";
+import { countedBody, tarFixture, useTempDataDir } from "./test-fixtures";
 
 import * as api from "./api";
 import * as support from "./support";
@@ -138,6 +138,19 @@ describe("private deploy hooks", () => {
   ])("refuses a fence with %s", async (_label, request) => {
     const response = await fenceOn(request);
     expect(response.status).toBe(400);
+    expect((await readiness()).writer).toBe(true);
+  });
+
+  it("refuses a fence body over the limit without reading it to its end", async () => {
+    const { body, taken } = countedBody();
+    const request = support.privateRequest(`${ORIGIN}${hookPath.on}`, {
+      method: "POST",
+      headers: { "X-Small-App-Epoch": "proof-a" },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    expect((await fenceOn(request)).status).toBe(400);
+    expect(taken()).toBeLessThan(32);
     expect((await readiness()).writer).toBe(true);
   });
 });
