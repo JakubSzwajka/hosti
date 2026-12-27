@@ -61,12 +61,17 @@ const lifecycleFixture = (scenario = {}) => {
     path.join(dir, "home"),
     path.join(work, "alchemy/hosti"),
     path.join(work, "alchemy/landing"),
+    path.join(work, "apps/web/scripts"),
   ]) {
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   }
   fs.cpSync(path.join(root, "scripts"), path.join(work, "scripts"), { recursive: true });
-  for (const file of ["run-alchemy.mjs", "runtime.mjs"]) {
-    fs.copyFileSync(path.join(root, "alchemy/hosti", file), path.join(work, "alchemy/hosti", file));
+  for (const file of [
+    "alchemy/hosti/run-alchemy.mjs",
+    "alchemy/hosti/runtime.mjs",
+    "apps/web/scripts/env-check.mjs",
+  ]) {
+    fs.copyFileSync(path.join(root, file), path.join(work, file));
   }
   const live = liveImages[scenario.live ?? "tag-digest"];
   const writeExecutable = (name, contents) =>

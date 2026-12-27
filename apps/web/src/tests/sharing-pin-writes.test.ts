@@ -1,12 +1,13 @@
 import fs from "node:fs/promises";
 import type { SharingResponse } from "@hosti/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { tarFixture, useTempDataDir } from "./test-fixtures";
+import { countedBody, tarFixture, useTempDataDir } from "./test-fixtures";
 
 process.env.HOSTI_SECRET = "a-long-random-string-for-tests";
 
 const { push, serve, setSharing } = await import("./api");
 const { createPushToken, findBundle } = await import("./support");
+const { PUT } = await import("@/app/api/v1/bundles/[slug]/sharing/route");
 
 let dataDir: string;
 let token: string;
@@ -52,6 +53,23 @@ describe("a pin field Hosti cannot use", () => {
   it("still takes a body with no pin key at all", async () => {
     await pushed("no-pin-key");
     expect((await setSharing(token, "no-pin-key", { mode: "link" })).status).toBe(200);
+  });
+});
+
+describe("a sharing body over the limit", () => {
+  it("is refused without being read to its end", async () => {
+    await pushed("long-body");
+    const { body, taken } = countedBody();
+    const request = new Request("http://localhost:3000/api/v1/bundles/long-body/sharing", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}` },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    const response = await PUT(request, { params: Promise.resolve({ slug: "long-body" }) });
+    expect(response.status).toBe(413);
+    expect(await response.json()).toMatchObject({ error: "too_large" });
+    expect(taken()).toBeLessThan(32);
   });
 });
 
