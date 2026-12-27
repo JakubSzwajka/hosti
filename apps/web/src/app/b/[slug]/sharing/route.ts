@@ -1,6 +1,7 @@
 import { runAppUseCase } from "@/app/_http/run-use-case";
 import { backTo, guardMutation } from "@/server/auth/admin";
 import { PushError } from "@/server/errors";
+import { formTooLarge, readBoundedForm } from "@/server/serving/bounded-body";
 import { setBundleSharing } from "@/use-cases/set-sharing";
 import { showBundle } from "@/use-cases/show-bundle";
 import { writerRoute } from "@/app/_http/writer-route";
@@ -12,7 +13,8 @@ async function post(
   request: Request,
   context: { params: Promise<{ slug: string }> },
 ): Promise<Response> {
-  const form = await request.formData();
+  const form = await readBoundedForm(request);
+  if (!form) return formTooLarge();
   const guard = guardMutation(request, form);
   if (!guard.ok) return guard.response;
 

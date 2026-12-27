@@ -113,7 +113,14 @@ if (has("service") && has("inspect")) {
   else process.exit(2);
 } else if (has("info")) console.log(has("{{.Swarm.ControlAvailable}}") ? (scenario.managerControl ?? "true") : "fixture-node-id");
 else if (has("volume") && has("inspect")) console.log(JSON.stringify([{Name:"hosti-data",Driver:scenario.volumeDriver ?? "local"}]));
-else if (has("ps")) { if (has("--format")) console.log((oldApp(appImage()) ? "task-old" : "task-new") + "|Running 1 second ago"); }
+else if (has("ps")) { if (has("--format")) console.log((oldApp(appImage()) ? "task-old" : "task-new") + "|Running 1 second ago"); else if (has("label=com.docker.swarm.service.name=hosti")) console.log("fixture-container"); }
+else if (has("exec")) {
+  const old = oldApp(appImage());
+  log("readiness " + args[args.indexOf("exec") + 1] + (old ? " old" : " new"));
+  if (old && scenario.oldHookMissing) process.stdout.write("404 <!doctype html>");
+  else if (!old && scenario.databaseFails) process.stdout.write("500 Internal Server Error");
+  else process.stdout.write("200 " + JSON.stringify({ready:old || !scenario.databaseClosed,writer:old || !(scenario.databaseClosed || scenario.readerOnly),schema:"4",epoch:null}));
+}
 else if (has("imagetools") && has("inspect")) {
   const ref = args.at(-1);
   log("docker-manifest " + ref);
@@ -671,6 +678,24 @@ describe("Alchemy release lifecycle", { concurrency: 3 }, () => {
     assert.match(result.stdout, /Observed public health pause|No public health outage observed/);
     assert.equal(result.recovery.status, 0, result.recovery.output);
     assert.match(result.recovery.stdout, /recovery not repeated/);
+  });
+
+  it("rolls back app when the running container cannot open its database for writes", async () => {
+    for (const scenario of [
+      { databaseClosed: true },
+      { readerOnly: true },
+      { databaseFails: true },
+      { databaseClosed: true, oldHookMissing: true },
+    ]) {
+      const result = await runLifecycle(scenario);
+
+      assert.equal(result.status, 1, `${JSON.stringify(scenario)} ${summary(result)}`);
+      assert.equal(appDeploys(result.calls).length, 2);
+      assert.ok(result.calls.includes("readiness fixture-container new"));
+      assert.ok(result.calls.includes("readiness fixture-container old"));
+      assert.ok(!result.calls.some((call) => call.startsWith("landing-deploy")));
+      assert.match(result.stdout, /App rollback verified/);
+    }
   });
 
   it("stops at the next step boundary when cancelled before production changes", async () => {

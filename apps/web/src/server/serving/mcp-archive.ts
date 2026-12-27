@@ -26,7 +26,8 @@ export async function mcpArchiveResponse(
       return null;
     }
     const cwd = `/proc/self/fd/${directory.fd}`;
-    const names = await fs.readdir(cwd);
+    // tar reads a leading "@" as an archive to merge, so every name starts with "./".
+    const names = (await fs.readdir(cwd)).map((name) => `./${name}`);
     const stream = Readable.from(create({ cwd, gzip: true, portable: true }, names));
     const close = () => {
       void directory.close().catch(() => undefined);

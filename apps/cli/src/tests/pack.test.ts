@@ -69,6 +69,16 @@ describe("what goes in the tarball", () => {
     expect(bundle.files).toEqual(["sleep-note.html"]);
     expect(await entriesOf(bundle.body)).toEqual(["sleep-note.html"]);
   });
+
+  it("packs a root folder whose name starts with @", async () => {
+    const scoped = await fs.mkdtemp(path.join(os.tmpdir(), "hosti-scoped-"));
+    await fs.mkdir(path.join(scoped, "@fonts"));
+    await fs.writeFile(path.join(scoped, "index.html"), "<h1>hi</h1>");
+    await fs.writeFile(path.join(scoped, "@fonts/a.css"), "body {}");
+    const bundle = await packBundle(scoped);
+    expect(await entriesOf(bundle.body)).toEqual(["@fonts/a.css", "index.html"]);
+    await fs.rm(scoped, { recursive: true, force: true });
+  });
 });
 
 describe("what the packer refuses", () => {
@@ -78,6 +88,19 @@ describe("what the packer refuses", () => {
 
   it("refuses a single file that is not HTML", async () => {
     await expect(packBundle(path.join(messy, "assets/chart.js"))).rejects.toThrow(/must be .html/);
+  });
+
+  it("refuses a symlink by name, but not one inside an excluded folder", async () => {
+    const linked = await fs.mkdtemp(path.join(os.tmpdir(), "hosti-linked-"));
+    await fs.mkdir(path.join(linked, "node_modules"));
+    await fs.writeFile(path.join(linked, "index.html"), "<h1>hi</h1>");
+    await fs.symlink(messy, path.join(linked, "node_modules/left-pad"), "dir");
+    expect(await collectFiles(linked)).toEqual(["index.html"]);
+    await fs.symlink(path.join(messy, "assets"), path.join(linked, "assets"), "dir");
+    const refusal = packBundle(linked);
+    await expect(refusal).rejects.toThrow(PackError);
+    await expect(refusal).rejects.toThrow(/^assets is a symlink/);
+    await fs.rm(linked, { recursive: true, force: true });
   });
 
   it("refuses a directory with nothing in it", async () => {

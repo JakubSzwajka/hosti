@@ -2,6 +2,7 @@ import type { AgentAuthorizationCreatedResponse } from "@hosti/shared";
 import { runAppUseCase } from "@/app/_http/run-use-case";
 import { errorResponse, failureResponse, jsonResponse } from "@/server/api-responses";
 import { publicBaseUrl } from "@/server/config";
+import { readBoundedBody } from "@/server/serving/bounded-body";
 import { createAgentConnection } from "@/use-cases/create-agent-connection";
 import { writerRoute } from "@/app/_http/writer-route";
 
@@ -45,10 +46,10 @@ async function post(request: Request): Promise<Response> {
 }
 
 async function readJsonObject(request: Request): Promise<Record<string, unknown> | null> {
-  const text = await request.text().catch(() => "");
-  if (!text.trim() || text.length > MAX_BODY_BYTES) return null;
+  const bytes = await readBoundedBody(request, MAX_BODY_BYTES).catch(() => null);
+  if (!bytes) return null;
   try {
-    const parsed: unknown = JSON.parse(text);
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
     return parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : null;

@@ -10,6 +10,8 @@ process.env.HOSTI_OWNER_PASSWORD_HASH = ownerPasswordHash("browser-cap-owner");
 process.env.HOSTI_SECRET = secret;
 const { signSession, verifySession, mutationToken, findBundle } = await import("./support");
 const { POST } = await import("@/app/upload/route");
+const { POST: submitLogin } = await import("@/app/login/submit/route");
+const { POST: createAuthorization } = await import("@/app/api/v1/agent-authorizations/route");
 let dataDir: string;
 
 beforeAll(async () => {
@@ -59,3 +61,37 @@ it.each([50 * 1024 * 1024 + 1, 52 * 1024 * 1024])(
     expect(findBundle("browser-cap")).toBeNull();
   },
 );
+
+it.each([
+  ["/login/submit", "application/x-www-form-urlencoded", submitLogin, 413],
+  ["/api/v1/agent-authorizations", "application/json", createAuthorization, 400],
+] as const)("stops reading an oversized body at %s", async (route, contentType, post, status) => {
+  const total = 4 * 1024 * 1024;
+  const chunk = new Uint8Array(16 * 1024).fill(97);
+  let sent = 0;
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array<ArrayBuffer>>({
+    pull(controller) {
+      if (sent >= total) {
+        controller.close();
+        return;
+      }
+      sent += chunk.length;
+      controller.enqueue(chunk);
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const response = await post(
+    new Request(`http://127.0.0.1:3000${route}`, {
+      method: "POST",
+      headers: { "Content-Type": contentType },
+      body,
+      duplex: "half",
+    } as RequestInit),
+  );
+  expect(response.status).toBe(status);
+  expect(sent).toBeLessThanOrEqual(128 * 1024);
+  expect(cancelled).toBe(true);
+});

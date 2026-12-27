@@ -3,6 +3,7 @@ import { baseUrlFromHeaders } from "@/server/config";
 import { signingSecret } from "@/server/auth/config";
 import { isSecureRequest, readCookie } from "@/server/auth/cookie";
 import { runIdentityPromise, runIdentitySync } from "@/server/runtime";
+import { readBoundedForm } from "@/server/serving/bounded-body";
 import { type GateFault, gatePageHtml } from "@/server/serving/gate-page";
 import { hostiNotFound, hostiPage } from "@/server/serving/respond";
 import {
@@ -109,7 +110,7 @@ export async function unlockResponse(
   parsed: ShareRequest,
   share: { bundleId: number; pinHash: string | null },
 ): Promise<Response> {
-  const form = await request.formData().catch(() => null);
+  const form = await readBoundedForm(request).catch(() => null);
   if (!form) return hostiNotFound({ notFoundCardBaseUrl: baseUrlFromHeaders(request.headers) });
   const next = safeNext(parsed, form.get("next"));
 

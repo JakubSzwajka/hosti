@@ -147,6 +147,22 @@ describe("MCP tools and binary transfers", () => {
     expect((await upload(grant.url, await tarFixture("single-file"))).status).toBe(404);
   });
 
+  it("downloads a bundle with a root folder whose name starts with @", async () => {
+    const grant = await call("push", { slug: "mcp-scoped", title: "Scoped", collection: "tests" });
+    const archive = makeTar([
+      { name: "index.html", content: "<h1>scoped page</h1>" },
+      { name: "@fonts/a.css", content: "body { color: teal }" },
+    ]);
+    expect((await upload(grant.url, archive)).status).toBe(201);
+    const download = await call("get_download_link", { slug: "mcp-scoped" });
+    const response = await pull(download.url);
+    expect(response.status).toBe(200);
+    const unpacked = gunzipSync(Buffer.from(await response.arrayBuffer())).toString("utf8");
+    expect(unpacked).toContain("@fonts/a.css");
+    expect(unpacked).toContain("body { color: teal }");
+    expect(unpacked).toContain("<h1>scoped page</h1>");
+  });
+
   it("consumes a concurrent upload once and recovers after invalid archives", async () => {
     const grant = await call("push", { slug: "mcp-race" });
     const bytes = await tarFixture("single-file");
