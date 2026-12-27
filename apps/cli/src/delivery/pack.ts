@@ -27,6 +27,10 @@ export async function collectFiles(root: string, prefix = ""): Promise<string[]>
       files.push(...(await collectFiles(root, relative)));
     } else if (entry.isFile()) {
       files.push(relative);
+    } else if (entry.isSymbolicLink()) {
+      throw new PackError(
+        `${relative} is a symlink, which Hosti refuses. Put the real file or folder in its place and push again`,
+      );
     }
   }
   return files;
@@ -34,7 +38,11 @@ export async function collectFiles(root: string, prefix = ""): Promise<string[]>
 
 async function pack(root: string, files: string[]): Promise<Buffer> {
   const chunks: Buffer[] = [];
-  const stream = create({ gzip: true, cwd: root, portable: true, follow: false }, files);
+  const stream = create(
+    { gzip: true, cwd: root, portable: true, follow: false },
+    // tar reads a leading "@" as an archive to merge, so every name starts with "./".
+    files.map((file) => `./${file}`),
+  );
   for await (const chunk of stream as AsyncIterable<Buffer>) chunks.push(Buffer.from(chunk));
   return Buffer.concat(chunks);
 }

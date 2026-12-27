@@ -369,7 +369,8 @@ archive route before publishing a CLI release that uses `hosti pull`.
 
 `push` takes a directory or one `.html` file. It leaves out `.git`,
 `node_modules`, `.DS_Store` and `._` sidecars, and it warns about references
-that start with a slash, because those ask for the root of the domain:
+that start with a slash, because those ask for the root of the domain. Any symlink
+outside those left-out names stops the push, and the error names it:
 
 ```
 $ hosti push ./fixtures/root-absolute --slug repo-atlas

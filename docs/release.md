@@ -34,7 +34,7 @@ gh workflow run "Create release" --ref main -f redeploy=vX.Y.Z
 
 Explicit redeploy bypasses the docs-only skip. The selected release must be a reachable `vX.Y.Z` tag on main. Its app `prod-sha-*` and landing `landing-prod-sha-*` CI images must exist. The actual `landing-vX.Y.Z` alias must match its CI source digest before app mutation. Redeploy does not retag images.
 
-After a failed app start, the workflow rolls back to the verified live app image and still fails. Use the redeploy command for a manual rollback. The app rollback never restores a database backup.
+After a failed app start, the workflow rolls back to the verified live app image and still fails. Smoke also asks the running container on the worker, over `/internal/deploy/ready`, whether its database is open and it is the writer. A `404` means that release has no readiness hook, and the check is skipped. Use the redeploy command for a manual rollback. The app rollback never restores a database backup.
 
 ## Interrupted releases
 
@@ -47,7 +47,7 @@ The **Recover interrupted release** step runs after a failed or cancelled deploy
 | Phase | Recovery |
 | --- | --- |
 | No marker | Nothing changed in production. No action. |
-| `app` | Roll the app back in the same stack to the verified live image, then check health and smoke. |
+| `app` | Roll the app back in the same stack to the verified live image, then check health and smoke, including the database. |
 | `app-passed` | The app passed its gates. Landing did not change. No action. |
 | `landing` | Roll only landing back to its verified previous image. The new app stays. |
 | `settled` | The release already settled its outcome. No action. |

@@ -2,6 +2,7 @@ import { callerKey } from "@/app/_http/caller-key";
 import { safeReturnPath } from "@/app/_http/return-path";
 import { runAppUseCase } from "@/app/_http/run-use-case";
 import { isSecureRequest, sessionCookie } from "@/server/auth/cookie";
+import { formTooLarge, readBoundedForm } from "@/server/serving/bounded-body";
 import { checkLoginAttempt } from "@/use-cases/check-login-attempt";
 import { login } from "@/use-cases/login";
 import { showLoginSetup } from "@/use-cases/show-login-setup";
@@ -23,7 +24,8 @@ async function post(request: Request): Promise<Response> {
   const missing = await runAppUseCase(showLoginSetup());
   if (missing.length > 0) return back();
 
-  const form = await request.formData();
+  const form = await readBoundedForm(request);
+  if (!form) return formTooLarge();
   const returnTo = safeReturnPath(form.get("next"));
 
   const caller = callerKey(request.headers);

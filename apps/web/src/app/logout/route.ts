@@ -1,11 +1,13 @@
 import { guardMutation } from "@/server/auth/admin";
 import { expiredSessionCookie, isSecureRequest } from "@/server/auth/cookie";
+import { formTooLarge, readBoundedForm } from "@/server/serving/bounded-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request): Promise<Response> {
-  const form = await request.formData();
+  const form = await readBoundedForm(request);
+  if (!form) return formTooLarge();
   const guard = guardMutation(request, form);
   if (!guard.ok) return guard.response;
 

@@ -1,5 +1,6 @@
 import { runAppUseCase } from "@/app/_http/run-use-case";
 import { backTo, guardMutation } from "@/server/auth/admin";
+import { formTooLarge, readBoundedForm } from "@/server/serving/bounded-body";
 import { revokeToken } from "@/use-cases/revoke-token";
 import { writerRoute } from "@/app/_http/writer-route";
 
@@ -7,7 +8,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 async function post(request: Request): Promise<Response> {
-  const form = await request.formData();
+  const form = await readBoundedForm(request);
+  if (!form) return formTooLarge();
   const guard = guardMutation(request, form);
   if (!guard.ok) return guard.response;
 

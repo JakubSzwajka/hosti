@@ -16,10 +16,11 @@ done
 deadline=$(($(date +%s) + budget))
 alchemy_attempt=$((plan_limit + deploy_limit + 40 + docker_limit))
 health_worst=$((health_limit + stable + 2 * (10 + docker_limit + health_interval)))
+smoke_worst=$((30 + 2 * docker_limit))
 landing_wait=$((landing_limit + 15))
-app_rollback=$((2 * alchemy_attempt + health_worst + 30))
+app_rollback=$((2 * alchemy_attempt + health_worst + smoke_worst))
 landing_reserve=$((plan_limit + deploy_limit + 40 + landing_wait + 2 * alchemy_attempt + landing_wait))
-app_reserve=$((deploy_limit + 20 + health_worst + 30 + (app_rollback > landing_reserve ? app_rollback : landing_reserve)))
+app_reserve=$((deploy_limit + 20 + health_worst + smoke_worst + (app_rollback > landing_reserve ? app_rollback : landing_reserve)))
 remaining() { printf '%s' $((deadline - $(date +%s))); }
 mark() { printf '%s\n' "$1" >"$state/phase.next"; mv -f "$state/phase.next" "$state/phase"; }
 finish() {
