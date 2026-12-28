@@ -162,7 +162,7 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-packageExtensionsChecksum: sha256-xGhdlLk3e92Bf+OaCf61W/uIx3ILmN/ppXKV7cEhGyY=
+packageExtensionsChecksum: sha256-Y1cFoqob1hR6QdA0RTHQx8e1ZM+kc8scUCbnJAAdQL8=
 
 importers:
 
@@ -180,9 +180,6 @@ importers:
       '@eslint/markdown':
         specifier: 8.0.3
         version: 8.0.3(supports-color@7.2.0)
-      '@house-rules/rules':
-        specifier: 0.22.0
-        version: 0.22.0(@eslint/css@2.0.0)(@eslint/markdown@8.0.3(supports-color@7.2.0))(dependency-cruiser@18.4.0)(eslint@10.11.0(supports-color@7.2.0))(supports-color@7.2.0)
       '@swc/core':
         specifier: 1.16.2
         version: 1.16.2(@swc/helpers@0.5.23)
@@ -751,26 +748,6 @@ packages:
   '@eslint/plugin-kit@0.7.3':
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
-
-  '@house-rules/rules@0.22.0':
-    resolution: {integrity: sha512-bFbQ5telMveFWdGSWNVit23/qPWjJwIfMDcRO9SoB9KjP3l5i1U0CKcQDOE0ZkS1bXC5KqmWYrSBeFaNEx7R5Q==}
-    engines: {node: '>=24.21.0'}
-    hasBin: true
-    peerDependencies:
-      '@eslint/css': ^2.0.0
-      '@eslint/markdown': ^8.0.3
-      '@shadcn/lint': ^0.2.0
-      dependency-cruiser: ^18.4.0
-      eslint: '>=9'
-    peerDependenciesMeta:
-      '@eslint/css':
-        optional: true
-      '@eslint/markdown':
-        optional: true
-      '@shadcn/lint':
-        optional: true
-      dependency-cruiser:
-        optional: true
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2907,18 +2884,6 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@house-rules/rules@0.22.0(@eslint/css@2.0.0)(@eslint/markdown@8.0.3(supports-color@7.2.0))(dependency-cruiser@18.4.0)(eslint@10.11.0(supports-color@7.2.0))(supports-color@7.2.0)':
-    dependencies:
-      '@typescript-eslint/parser': 8.70.1(eslint@10.11.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3)
-      eslint: 10.11.0(supports-color@7.2.0)
-      typescript: 6.0.3
-    optionalDependencies:
-      '@eslint/css': 2.0.0
-      '@eslint/markdown': 8.0.3(supports-color@7.2.0)
-      dependency-cruiser: 18.4.0
-    transitivePeerDependencies:
-      - supports-color
-
   '@humanfs/core@0.19.2':
     dependencies:
       '@humanfs/types': 0.15.0
@@ -3680,6 +3645,7 @@ snapshots:
       '@humanwhocodes/module-importer': 1.0.1
       '@humanwhocodes/retry': 0.4.3
       '@types/estree': 1.0.9
+      '@typescript-eslint/parser': 8.70.1(eslint@10.11.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3)
       ajv: 6.15.0
       cross-spawn: 7.0.6
       debug: 4.4.3(supports-color@7.2.0)
@@ -3700,6 +3666,7 @@ snapshots:
       minimatch: 10.2.6
       natural-compare: 1.4.0
       optionator: 0.9.4
+      typescript: 6.0.3
     transitivePeerDependencies:
       - supports-color
 

@@ -1,6 +1,12 @@
-import houseRules from "@house-rules/rules";
-import design from "@house-rules/rules/design";
-import markdown from "@house-rules/rules/markdown";
+import { createRequire } from "node:module";
+import css from "@eslint/css";
+import markdown from "@eslint/markdown";
+import { repoRules } from "./scripts/rules/eslint-plugin.mjs";
+
+const tsParser = createRequire(import.meta.resolve("eslint"))("@typescript-eslint/parser");
+const typescript = { parser: tsParser, parserOptions: { ecmaFeatures: { jsx: true } } };
+const appTokens = ["apps/web/src/app/_styles/hosti.css"];
+const landingTokens = ["landing/styles/tokens.css"];
 
 function allowedColors(...alphaFades) {
   // allowValues replaces the rule's defaults, so every list starts from them.
@@ -20,7 +26,7 @@ function appAlphaFades() {
 }
 
 function standalonePages() {
-  // The not-found page can't load the token stylesheet (node_modules/@house-rules/rules/docs/design-no-raw-color-literal.md#options).
+  // The not-found page can't load the token stylesheet.
   return ["apps/web/src/server/serving/respond.ts"];
 }
 
@@ -49,32 +55,74 @@ export default [
       "**/coverage/**",
     ],
   },
-  ...houseRules.configs.recommended,
-  ...markdown,
-  ...design({
-    tokenFiles: ["apps/web/src/app/_styles/hosti.css"],
-    css: { files: ["apps/web/src/app/_styles/**/*.css"] },
-    source: { files: ["apps/web/src/**/*.{ts,tsx}"] },
+  {
+    files: ["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
+    linterOptions: { reportUnusedDisableDirectives: "off" },
+    languageOptions: typescript,
+    plugins: { repo: repoRules },
+    rules: { "repo/comment-discipline": "error" },
+  },
+  {
+    files: ["**/*.md"],
+    plugins: { markdown, repo: repoRules },
+    language: "markdown/gfm",
+    languageOptions: { frontmatter: "yaml" },
+    rules: { "repo/no-broken-relative-links": "error" },
+  },
+  {
+    files: ["apps/web/src/app/_styles/**/*.css"],
+    plugins: { css, repo: repoRules },
+    language: "css/css",
     rules: {
-      "design-scale-value": [
-        {
-          property: "radius$",
-          allowed: ["0", "2px", "3px", "4px", "5px", "6px", "8px", "10px", "12px", "999px", "50%"],
-        },
-        { property: "^(box|text)-shadow$", allowed: ["none"] },
-        { property: "^(transition|animation)", allowed: ["none"], requireVar: "--t" },
+      "repo/design-no-raw-color": [
+        "error",
+        { tokenFiles: appTokens, allowValues: allowedColors(...appAlphaFades()) },
       ],
-      "design-no-raw-color": { allowValues: allowedColors(...appAlphaFades()) },
-      "design-no-raw-color-literal": { allowIn: standalonePages() },
+      "repo/design-no-unknown-token": ["error", { tokenFiles: appTokens }],
+      "repo/design-scale-value": [
+        "error",
+        [
+          {
+            property: "radius$",
+            allowed: [
+              "0",
+              "2px",
+              "3px",
+              "4px",
+              "5px",
+              "6px",
+              "8px",
+              "10px",
+              "12px",
+              "999px",
+              "50%",
+            ],
+          },
+          { property: "^(box|text)-shadow$", allowed: ["none"] },
+          { property: "^(transition|animation)", allowed: ["none"], requireVar: "--t" },
+        ],
+      ],
     },
-  }),
-  ...design({
-    tokenFiles: ["landing/styles/tokens.css"],
-    css: { files: ["landing/styles/**/*.css"] },
-    source: false,
+  },
+  {
+    files: ["apps/web/src/**/*.{ts,tsx}"],
+    languageOptions: typescript,
+    plugins: { repo: repoRules },
+    rules: { "repo/design-no-raw-color-literal": ["error", { allowIn: standalonePages() }] },
+  },
+  {
+    files: ["landing/styles/**/*.css"],
+    plugins: { css, repo: repoRules },
+    language: "css/css",
     rules: {
-      "design-no-raw-color": { allowValues: allowedColors(...landingAlphaFades()) },
-      "design-no-unknown-token": { allow: inlineStyleTokens() },
+      "repo/design-no-raw-color": [
+        "error",
+        { tokenFiles: landingTokens, allowValues: allowedColors(...landingAlphaFades()) },
+      ],
+      "repo/design-no-unknown-token": [
+        "error",
+        { tokenFiles: landingTokens, allow: inlineStyleTokens() },
+      ],
     },
-  }),
+  },
 ];
