@@ -969,7 +969,7 @@ To contribute, read
 [AGENTS.md](./AGENTS.md) describes the workspace layout and the layer rules, and
 [CHECKS.md](./CHECKS.md) lists what the tools enforce. The architecture checks
 adapt the maintained-tool setup from
-[house-rules-stack](https://github.com/JakubSzwajka/house-rules-stack).
+[House Rules](https://house-rules.kubaszwajka.com).
 
 Project documents: [CONTEXT.md](./CONTEXT.md) defines Hosti's vocabulary and
 rules, [PRODUCT.md](./PRODUCT.md) records the product purpose and owner
