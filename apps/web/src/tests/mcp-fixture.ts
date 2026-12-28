@@ -10,6 +10,7 @@ import { GET as download } from "@/app/api/mcp/downloads/[id]/route";
 export const base = "http://localhost:3000";
 export const owner = "user_test_owner";
 export const clientId = "test-client";
+export const userinfo = { answer: 200 as number | "drop" | "hang", asked: [] as string[] };
 let issuer: Server;
 export let issuerUrl: string;
 export let keys: Awaited<ReturnType<typeof generateKeyPair>>;
@@ -114,7 +115,14 @@ beforeAll(async () => {
   keys = await generateKeyPair("RS256");
   otherKeys = await generateKeyPair("RS256");
   jwks = { keys: [{ ...(await exportJWK(keys.publicKey)), kid: "first", alg: "RS256" }] };
-  issuer = createServer((_req, res) => {
+  issuer = createServer((req, res) => {
+    if (req.url === "/oauth/userinfo") {
+      userinfo.asked.push(req.headers.authorization ?? "");
+      if (userinfo.answer === "hang") return;
+      if (userinfo.answer === "drop") return void res.destroy();
+      res.writeHead(userinfo.answer, { Location: "/elsewhere" });
+      return void res.end("{}");
+    }
     res.setHeader("Content-Type", "application/json");
     res.end(JSON.stringify(jwks));
   });
