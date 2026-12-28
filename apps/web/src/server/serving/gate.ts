@@ -1,9 +1,10 @@
-import { PIN_LIMITS, type EffectLoginLimiter } from "@hosti/identity";
+import { type Caller, type CallerLimiter, PIN_LIMITS } from "@hosti/identity";
 import { baseUrlFromHeaders } from "@/server/config";
 import { signingSecret } from "@/server/auth/config";
 import { isSecureRequest, readCookie } from "@/server/auth/cookie";
 import { runIdentityPromise, runIdentitySync } from "@/server/runtime";
 import { readBoundedForm } from "@/server/serving/bounded-body";
+import { callerOf } from "@/server/serving/caller";
 import { type GateFault, gatePageHtml } from "@/server/serving/gate-page";
 import { hostiNotFound, hostiPage } from "@/server/serving/respond";
 import {
@@ -16,24 +17,19 @@ import {
 
 export const UNLOCK_PATH = "/unlock";
 
-type PinLimiterHolder = { __hostiPinLimiter?: EffectLoginLimiter };
+type PinLimiterHolder = { __hostiPinLimiter?: CallerLimiter };
 
-function pinLimiter(): EffectLoginLimiter {
+function pinLimiter(): CallerLimiter {
   const holder = globalThis as PinLimiterHolder;
   holder.__hostiPinLimiter ??= runIdentitySync((identity) =>
-    identity.createLoginLimiter(PIN_LIMITS),
+    identity.createCallerLimiter(PIN_LIMITS),
   );
   return holder.__hostiPinLimiter;
 }
 
-function pinKey(headers: Headers, shareSlug: string): string {
-  return `${callerKey(headers)}|${shareSlug}`;
-}
-
-function callerKey(headers: Headers): string {
-  const forwarded = headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]?.trim() || "unknown";
-  return headers.get("x-real-ip")?.trim() || "unknown";
+function pinCaller(headers: Headers, shareSlug: string): Caller {
+  const { visitor, peer } = callerOf(headers);
+  return { visitor: `${visitor}|${shareSlug}`, peer: `${peer}|${shareSlug}` };
 }
 
 export type ShareRequest = { shareSlug: string; requestPath: string; sharePrefix: string };
@@ -121,8 +117,8 @@ export async function unlockResponse(
   if (!secret) return backToGate(next, "unavailable");
 
   const limiter = pinLimiter();
-  const key = pinKey(request.headers, parsed.shareSlug);
-  const attempt = runIdentitySync(() => limiter.attempt(key));
+  const caller = pinCaller(request.headers, parsed.shareSlug);
+  const attempt = runIdentitySync(() => limiter.attempt(caller));
   if (!attempt.admitted) return backToGate(next, "locked");
 
   const supplied = form.get("pin");
@@ -133,7 +129,7 @@ export async function unlockResponse(
     return backToGate(next, attempt.allowed ? "wrong" : "locked");
   }
 
-  runIdentitySync(() => limiter.succeed(key));
+  runIdentitySync(() => limiter.succeed(caller));
   const response = redirectTo(next);
   response.headers.append(
     "Set-Cookie",

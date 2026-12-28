@@ -4,7 +4,9 @@ import { Context, Effect, Layer } from "effect";
 import { adminSecrets, missingAdminVars, signingSecret, type AdminSecrets } from "../auth/config";
 import {
   DEFAULT_LIMITS,
+  makeCallerLimiter,
   makeLoginLimiter,
+  type CallerLimiter,
   type EffectLoginLimiter,
   type LimiterOptions,
 } from "../auth/rate-limit";
@@ -68,6 +70,9 @@ export class Identity extends Context.Service<
     readonly createLoginLimiter: (
       options?: Partial<LimiterOptions>,
     ) => Effect.Effect<EffectLoginLimiter>;
+    readonly createCallerLimiter: (
+      options?: Partial<LimiterOptions>,
+    ) => Effect.Effect<CallerLimiter>;
     readonly hashPin: (pin: string) => Effect.Effect<string, IdentityCryptoError>;
     readonly verifyPin: (
       pin: string,
@@ -144,6 +149,7 @@ export class Identity extends Context.Service<
         ...session,
         constantTimeEquals: (left, right) => crypto.constantTimeEquals(left, right),
         createLoginLimiter: limiter,
+        createCallerLimiter: makeCallerLimiter,
         ...ownerPassword,
         ...sharePin,
         requireSigningSecret: sharePin.requireSigningSecret(),

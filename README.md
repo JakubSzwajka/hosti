@@ -422,6 +422,15 @@ mounts the named volume `hosti_data:/data` and exposes port `3000` to the Docker
 network without publishing it. Run Caddy, Traefik or nginx on the same network
 and point it at service `web`, port `3000`. Terminate TLS in the proxy.
 
+The proxy must add the address that connected to it as the last entry of
+`X-Forwarded-For`, which Caddy, Traefik and nginx's `$proxy_add_x_forwarded_for`
+do. Hosti counts wrong pins and passwords for that address, or for
+`CF-Connecting-IP` when that address is in the
+[Cloudflare ranges](https://www.cloudflare.com/ips/). An IPv6 visitor is
+counted per `/64`. All visitors behind one connecting address together get five
+times the limit of one visitor. Behind a second proxy or a tunnel, the last entry
+is that proxy, so all visitors share one count.
+
 Every response under `/v/` carries `Cache-Control: private, no-store`. Keep it.
 A shared cache in front of Hosti, such as a CDN, must never hold one of these
 responses: a cached 404 for a still-locked asset once kept answering after the
