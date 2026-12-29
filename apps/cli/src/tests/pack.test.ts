@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { collectFiles, PackError, packBundle } from "../delivery/pack.ts";
 
 const FIXTURES = path.resolve(import.meta.dirname, "../../../../fixtures");
+let workspace: string;
 let messy: string;
 
 async function entriesOf(body: Buffer): Promise<string[]> {
@@ -26,7 +27,8 @@ async function entriesOf(body: Buffer): Promise<string[]> {
 }
 
 beforeAll(async () => {
-  messy = await fs.mkdtemp(path.join(os.tmpdir(), "hosti-pack-"));
+  workspace = await fs.mkdtemp(path.join(os.tmpdir(), "hosti-pack-"));
+  messy = path.join(workspace, "bundle");
   await fs.mkdir(path.join(messy, "assets"), { recursive: true });
   await fs.mkdir(path.join(messy, ".git/objects"), { recursive: true });
   await fs.mkdir(path.join(messy, "node_modules/left-pad"), { recursive: true });
@@ -40,7 +42,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await fs.rm(messy, { recursive: true, force: true });
+  await fs.rm(workspace, { recursive: true, force: true });
 });
 
 describe("what goes in the tarball", () => {
@@ -70,6 +72,20 @@ describe("what goes in the tarball", () => {
     expect(await entriesOf(bundle.body)).toEqual(["sleep-note.html"]);
   });
 
+  it("packs a single HTML file whose name starts with @", async () => {
+    const file = path.join(workspace, "@report.html");
+    await fs.writeFile(file, "<h1>Report</h1>");
+    const bundle = await packBundle(file);
+    expect(await entriesOf(bundle.body)).toEqual(["@report.html"]);
+  });
+
+  it("packs the contents of a directory selected through a symlink", async () => {
+    const link = path.join(workspace, "site");
+    await fs.symlink(messy, link, "dir");
+    const bundle = await packBundle(link);
+    expect(await entriesOf(bundle.body)).toEqual(["assets/chart.js", "index.html"]);
+  });
+
   it("packs a root folder whose name starts with @", async () => {
     const scoped = await fs.mkdtemp(path.join(os.tmpdir(), "hosti-scoped-"));
     await fs.mkdir(path.join(scoped, "@fonts"));
@@ -88,6 +104,12 @@ describe("what the packer refuses", () => {
 
   it("refuses a single file that is not HTML", async () => {
     await expect(packBundle(path.join(messy, "assets/chart.js"))).rejects.toThrow(/must be .html/);
+  });
+
+  it("names the symlink when given a link to a single HTML file", async () => {
+    const link = path.join(workspace, "report.html");
+    await fs.symlink(path.join(messy, "index.html"), link, "file");
+    await expect(packBundle(link)).rejects.toThrow(/^report\.html is a symlink/);
   });
 
   it("refuses a symlink by name, but not one inside an excluded folder", async () => {

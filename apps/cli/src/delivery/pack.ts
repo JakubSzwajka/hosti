@@ -17,6 +17,12 @@ export type PackedBundle = {
 
 export class PackError extends Error {}
 
+function symlinkError(name: string): PackError {
+  return new PackError(
+    `${name} is a symlink, which Hosti refuses. Put the real file or folder in its place and push again`,
+  );
+}
+
 export async function collectFiles(root: string, prefix = ""): Promise<string[]> {
   const entries = await fs.readdir(path.join(root, prefix), { withFileTypes: true });
   const files: string[] = [];
@@ -28,9 +34,7 @@ export async function collectFiles(root: string, prefix = ""): Promise<string[]>
     } else if (entry.isFile()) {
       files.push(relative);
     } else if (entry.isSymbolicLink()) {
-      throw new PackError(
-        `${relative} is a symlink, which Hosti refuses. Put the real file or folder in its place and push again`,
-      );
+      throw symlinkError(relative);
     }
   }
   return files;
@@ -57,6 +61,7 @@ export async function packBundle(target: string): Promise<PackedBundle> {
     if (!name.toLowerCase().endsWith(".html")) {
       throw new PackError(`A single-file bundle must be .html, and ${name} is not`);
     }
+    if ((await fs.lstat(absolute)).isSymbolicLink()) throw symlinkError(name);
     const root = path.dirname(absolute);
     return { body: await pack(root, [name]), root, files: [name] };
   }
