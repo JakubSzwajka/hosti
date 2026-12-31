@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -105,6 +113,8 @@ test("SSH setup writes both Docker aliases without opening a remote shell", (t) 
   );
 });
 
+const authenticatedHeartbeatUrl = "http://loki.example:3101/loki/api/v1/push";
+
 function backupEnv(root, extra = {}) {
   const state = join(root, "state");
   mkdirSync(state);
@@ -148,6 +158,8 @@ cat > "$output"`,
     `args="$*"
 if [[ "$args" == *'/loki/api/v1/push'* ]]; then
   cat > '${join(root, "heartbeat")}'
+  printf '%s' "$args" > '${join(root, "heartbeat-args")}'
+  if [[ "$args" == *'--config '* ]]; then cp -p "$(printf '%s' "$args" | sed -n 's/.*--config \\([^ ]*\\).*/\\1/p')" '${join(root, "heartbeat-config")}'; fi
   printf '%s' "\${HEARTBEAT_STATUS:-204}"
   exit "\${HEARTBEAT_EXIT:-0}"
 fi
@@ -179,12 +191,57 @@ test("backup streams a live-image SQLite copy through age and checks uploaded si
   );
 });
 
+test("heartbeat sends its credentials through a private file, never as an argument", (t) => {
+  const { root, executable } = fixture(t);
+  backupStubs({ root, executable, headSize: "22" });
+  const result = run(
+    "scripts/release-backup.sh",
+    root,
+    backupEnv(root, {
+      BACKUP_HEARTBEAT_URL: authenticatedHeartbeatUrl,
+      BACKUP_HEARTBEAT_AUTH: "writer:synthetic-heartbeat",
+      BACKUP_HEARTBEAT_REQUIRED: "true",
+    }),
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(
+    readFileSync(join(root, "heartbeat-config"), "utf8"),
+    'user = "writer:synthetic-heartbeat"\n',
+  );
+  assert.equal(statSync(join(root, "heartbeat-config")).mode & 0o777, 0o600);
+  assert.doesNotMatch(readFileSync(join(root, "heartbeat-args"), "utf8"), /synthetic-heartbeat/);
+  assert.doesNotMatch(result.stdout + result.stderr, /synthetic-heartbeat|loki\.example/);
+});
+
+test("heartbeat never sends its credentials to the port without a password", (t) => {
+  const { root, executable } = fixture(t);
+  backupStubs({ root, executable, headSize: "22" });
+  const result = run(
+    "scripts/release-backup.sh",
+    root,
+    backupEnv(root, {
+      BACKUP_HEARTBEAT_AUTH: "writer:synthetic-heartbeat",
+      BACKUP_HEARTBEAT_REQUIRED: "true",
+    }),
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(
+    readFileSync(join(root, "heartbeat-args"), "utf8"),
+    /--config|synthetic-heartbeat/,
+  );
+});
+
 test("heartbeat failure is fatal nightly but only warns before deploy", async (t) => {
   for (const required of ["true", "false", undefined]) {
     for (const extra of [
       { HEARTBEAT_STATUS: "503" },
       { HEARTBEAT_EXIT: "7" },
       { BACKUP_HEARTBEAT_URL: "" },
+      { BACKUP_HEARTBEAT_URL: authenticatedHeartbeatUrl },
+      {
+        BACKUP_HEARTBEAT_URL: authenticatedHeartbeatUrl,
+        BACKUP_HEARTBEAT_AUTH: 'writer:bad"value',
+      },
     ]) {
       await t.test(`${required ?? "default"} ${JSON.stringify(extra)}`, (t) => {
         const { root, executable } = fixture(t);
