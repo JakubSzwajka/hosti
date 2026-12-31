@@ -85,8 +85,8 @@ describe("Alchemy release workflow", () => {
     assert.match(deploy, /tags: tag:ci-deploy/);
     assert.doesNotMatch(deploy, /tailscale\.com\/install\.sh/);
     for (const name of [
-      "TS_OAUTH_CLIENT_ID",
-      "TS_OAUTH_SECRET",
+      "TS_CI_OAUTH_CLIENT_ID",
+      "TS_CI_OAUTH_SECRET",
       "DEPLOY_SSH_KEY",
       "DEPLOY_KNOWN_HOSTS",
       "DEPLOY_MANAGER_SSH",
@@ -101,6 +101,8 @@ describe("Alchemy release workflow", () => {
       "BACKUP_S3_ACCESS_KEY_ID",
       "BACKUP_S3_SECRET_ACCESS_KEY",
       "BACKUP_AGE_RECIPIENT",
+      "BACKUP_HEARTBEAT_WRITE_URL",
+      "BACKUP_HEARTBEAT_AUTH",
     ]) {
       assert.match(deploy, new RegExp(`secrets\\.${name} \\}\\}`));
       assert.doesNotMatch(
@@ -127,8 +129,8 @@ describe("Alchemy release workflow", () => {
     assert.doesNotMatch(job, /secrets\./);
     const allowed = {
       "tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c": [
-        "TS_OAUTH_CLIENT_ID",
-        "TS_OAUTH_SECRET",
+        "TS_CI_OAUTH_CLIENT_ID",
+        "TS_CI_OAUTH_SECRET",
       ],
       "bash scripts/release-connect.sh": [
         "DEPLOY_SSH_KEY",
@@ -159,7 +161,8 @@ describe("Alchemy release workflow", () => {
         "BACKUP_S3_ACCESS_KEY_ID",
         "BACKUP_S3_SECRET_ACCESS_KEY",
         "BACKUP_AGE_RECIPIENT",
-        "BACKUP_HEARTBEAT_URL",
+        "BACKUP_HEARTBEAT_WRITE_URL",
+        "BACKUP_HEARTBEAT_AUTH",
       ],
     };
     for (const step of deploy.split("\n      - ").slice(1)) {
